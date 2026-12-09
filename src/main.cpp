@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "publishing.hpp"
+
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <random>
+#include <string_view>
+
+namespace fs = std::filesystem;
+using namespace peachpup::runtime;
+
+namespace {
+fs::path path_from_utf8(std::string_view path) {
+    return fs::path(std::u8string(path.begin(), path.end()));
+}
+
+std::string path_string(const fs::path& path) {
+    auto text = fs::absolute(path).generic_u8string();
+    return {text.begin(), text.end()};
+}
+
+void print_failure(const Failure& failure, const std::string& indent = "") {
+    std::cerr << indent << failure.block << ": " << failure.message << '\n';
+    for (const auto& cause : failure.causes) {
+        print_failure(cause, indent + "  ");
+    }
+}
+
+MarkdownReader read_reader_option(int argc, char** argv, int& next, MarkdownReader default_reader) {
+    if (next >= argc || !std::string_view(argv[next]).starts_with("--reader=")) {
+        return default_reader;
+    }
+    const auto reader = std::string_view(argv[next++]).substr(std::string_view("--reader=").size());
+    if (reader == "pandoc") {
+        return MarkdownReader::pandoc;
+    }
+    if (reader == "peachpup") {
+        return MarkdownReader::peachpup;
+    }
+    throw std::invalid_argument("unknown Markdown reader: " + std::string(reader));
+}
+
+class Workspace {
+public:
+    explicit Workspace(const fs::path& output) {
+        std::random_device random;
+        for (int attempt = 0; attempt < 10; ++attempt) {
+            path = output;
+            path += ".in-progress-" + std::to_string(random());
+            if (fs::create_directory(path)) {
+                return;
+            }
+        }
+        throw std::runtime_error("cannot reserve a staging directory");
+    }
+
+    ~Workspace() {
+        if (!path.empty()) {
+            std::error_code error;
+            fs::remove_all(path, error);
+        }
+    }
+
+    void publish(const fs::path& output) {
+        if (fs::symlink_status(output).type() != fs::file_type::not_found) {
+            throw std::runtime_error("output directory already exists");
+        }
+        fs::rename(path, output);
+        path.clear();
+    }
+
+    Workspace(const Workspace&) = delete;
+    Workspace& operator=(const Workspace&) = delete;
+    fs::path path;
+};
+
+int print_markdown_ast(const fs::path& source, MarkdownReader reader) {
+    Workspace work(fs::temp_directory_path() / "formewright-markdown-ast");
+    Runner runner(markdown_file_block(work.path / "pandoc.xml", reader));
+    auto result = runner.read({{"markdown", Value{path_string(source)}}});
+    const auto& ast = result.at("ast");
+    if (const auto* failure = std::get_if<Failure>(&ast)) {
+        print_failure(*failure);
+        return 1;
+    }
+    const auto& xml_path = std::get<std::string>(std::get<Value>(ast));
+    std::ifstream xml(path_from_utf8(xml_path), std::ios::binary);
+    if (!xml) {
+        throw std::runtime_error("cannot open the generated AST");
+    }
+    const std::string contents{std::istreambuf_iterator<char>(xml), {}};
+    if (xml.bad()) {
+        throw std::runtime_error("cannot read the generated AST");
+    }
+    std::cout << contents;
+    return std::cout ? 0 : 1;
+}
+} // namespace
+
+int main(int argc, char** argv) try {
+    const std::string_view command = argc >= 2 ? argv[1] : "";
+    int next = 2;
+    const auto reader = read_reader_option(argc, argv, next, command == "markdown-ast"
+        ? MarkdownReader::peachpup : MarkdownReader::pandoc);
+    if (command == "--inspect" || command == "--mermaid") {
+        const std::vector<std::string> path(argv + next, argv + argc);
+        const auto graph = publishing_graph({}, reader);
+        const auto& block = inspect(*graph, path);
+        std::cout << (command == "--inspect" ? describe(block) : mermaid(block));
+        return 0;
+    }
+    if (command == "markdown-ast" && argc - next == 1) {
+        return print_markdown_ast(path_from_utf8(argv[next]), reader);
+    }
+    if (command != "publish" || argc - next != 5) {
+        std::cerr << "Usage: formewright publish [--reader=pandoc|peachpup] CONTENT.md LAYOUT.xml STYLE.xml ASSETS OUTPUT\n"
+                     "       formewright markdown-ast [--reader=peachpup|pandoc] CONTENT.md\n"
+                     "       formewright --inspect|--mermaid [--reader=pandoc|peachpup] [CHILD ...]\n";
+        return 2;
+    }
+    auto output = fs::absolute(path_from_utf8(argv[next + 4])).lexically_normal();
+    if (output.filename().empty() && output.has_relative_path()) {
+        output = output.parent_path();
+    }
+    if (fs::symlink_status(output).type() != fs::file_type::not_found) {
+        throw std::runtime_error("output directory already exists");
+    }
+
+    Workspace work(output);
+    Runner runner(publishing_graph(work.path, reader));
+    auto outputs = runner.read({{"markdown", Value{path_string(path_from_utf8(argv[next]))}},
+                                {"layout", Value{path_string(path_from_utf8(argv[next + 1]))}},
+                                {"style", Value{path_string(path_from_utf8(argv[next + 2]))}},
+                                {"assets", Value{path_string(path_from_utf8(argv[next + 3]))}}});
+    bool failed = false;
+    for (const auto& [port, signal] : outputs) {
+        if (const auto* failure = std::get_if<Failure>(&signal)) {
+            std::cerr << port << '\n';
+            print_failure(*failure, "  ");
+            failed = true;
+        }
+    }
+    if (failed) {
+        return 1;
+    }
+    work.publish(output);
+    std::cout << path_string(output) << '\n';
+    return 0;
+} catch (const std::exception& error) {
+    std::cerr << error.what() << '\n';
+    return 1;
+}
