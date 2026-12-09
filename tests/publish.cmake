@@ -92,8 +92,8 @@ execute_process(COMMAND "${BINARY}" --inspect prepare stage-assets batch
 if(NOT inspect_status STREQUAL "0")
   message(FATAL_ERROR "Asset batch inspection failed: ${inspect_error}")
 endif()
-assert_contains("${asset_batch}" "agent.blocks -> collection.blocks" "Asset agent output")
-assert_contains("${asset_batch}" "collection.graph -> execute.graph" "Asset collection output")
+assert_contains("${asset_batch}" "agent.graph -> execute.graph" "Agent emits the collection block directly")
+assert_contains("${asset_batch}" "agent.graph -> output.graph" "Agent exposes the collection block for inspection")
 
 file(READ "${published}/pandoc.xml" ast)
 assert_contains("${ast}" "<Pandoc api-version=" "Pandoc intermediate")

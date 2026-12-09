@@ -8,7 +8,7 @@ Use CMake 3.23 or newer, GNU Make, a C++20 compiler, JDK 17 or newer, and the to
 
 ```sh
 git clone https://github.com/watkipet/peachpup.runtime.git ../peachpup.runtime
-git -C ../peachpup.runtime checkout 9f8703773058d16013f0390cfc4bcbd7a80cf000
+git -C ../peachpup.runtime checkout ef851031cb9a7b4311864031f06501ba4b90ab7c
 
 cmake -S . -B build -G "Unix Makefiles" \
   -DFORMEWRIGHT_SAXON_JAR=/path/to/saxon/saxon-he-12.10.jar \
@@ -50,9 +50,9 @@ The differential test decodes each reader's XML with Pandoc 3.10 and compares th
 
 ## Agent-created block collections
 
-The asset discovery block emits an ordered collection of SVG paths. A deterministic agent block creates one copy block per path. A collection block assembles the work into a graph, and an execution block runs its members with up to four workers. Use `formewright --inspect prepare stage-assets batch` to see those stages. The publication includes the realized `asset-copy.mmd` graph when there are assets to copy.
+The asset discovery block emits an ordered sequence of SVG paths. A deterministic agent creates one copy block per path and emits a collection block containing those copy blocks as named children. The execution block receives that collection directly and runs its members with up to four workers. Use `formewright --inspect prepare stage-assets batch` to see those stages. The publication includes the realized `asset-copy.mmd` graph when there are assets to copy.
 
-The native Markdown reader uses the same agent and collection stages for the body rows of each pipe table. Row blocks share access to the parsed input and reference definitions as read-only data. The collection keeps the XML rows in source order.
+The native Markdown reader uses the same collection-building agent and executor for the body rows of each pipe table. Row blocks share access to the parsed input and reference definitions as read-only data. The collection keeps the XML rows in source order.
 
 ## Publication inputs
 

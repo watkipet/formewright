@@ -2,7 +2,7 @@
 #include "publishing.hpp"
 #include <peachpup/extensions.hpp>
 
-extern "C" PEACHPUP_EXPORT void peachpup_native_cpp_v1(
+extern "C" PEACHPUP_EXPORT void peachpup_native_cpp_v2(
     const peachpup::runtime::NativeBinding* binding, peachpup::runtime::BlockPtr* block) {
     if (binding->version != 1) {
         return;

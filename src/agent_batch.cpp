@@ -10,20 +10,18 @@ using namespace peachpup::runtime;
 BlockPtr agent_batch(std::string collection, std::string agent, BlockFactory factory) {
     constexpr unsigned worker_limit = 4;
     const auto workers = std::clamp(std::thread::hardware_concurrency(), 1u, worker_limit);
-    auto collect = Block::collection(collection);
+    auto create = Block::agent(std::move(agent), collection, std::move(factory));
     return Block::composite(std::move(collection),
-        {{{"items", Type::collection}}, {{"graph", Type::block}, {"results", Type::collection}}},
-        {{{"agent", Block::agent(std::move(agent), std::move(factory))},
-          {"collection", std::move(collect)},
+        {{{"items", Type::sequence}}, {{"graph", Type::block}, {"results", Type::sequence}}},
+        {{{"agent", std::move(create)},
           {"execute", Block::execute_collection("Run the work blocks", workers)}},
          {{{"", "items"}, {"agent", "items"}},
-          {{"agent", "blocks"}, {"collection", "blocks"}},
-          {{"collection", "graph"}, {"execute", "graph"}},
-          {{"collection", "graph"}, {"", "graph"}},
+          {{"agent", "graph"}, {"execute", "graph"}},
+          {{"agent", "graph"}, {"", "graph"}},
           {{"execute", "results"}, {"", "results"}}}});
 }
 
-std::vector<std::string> collected_text(const Collection& results) {
+std::vector<std::string> collected_text(const Sequence& results) {
     std::vector<std::string> values;
     values.reserve(results.elements.size());
     std::string errors;
