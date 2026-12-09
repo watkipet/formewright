@@ -2,7 +2,7 @@
 
 **Content. Layout. Style.**
 
-Formewright is an open-source, reproducible publishing system designed for collaboration between human and AI authors. Content, layout and style are independently versioned inputs; publishing is a deterministic, non-agentic build.
+Formewright is an open-source, reproducible publishing system designed for collaboration between human and AI authors. Content, layout and style are independently versioned inputs. Publishing is a deterministic build.
 
 The intended outputs are HTML and two PDF paths (DocBook and direct XSL-FO), with shared transformations wherever practical and differential verification.
 
@@ -18,7 +18,7 @@ The intended outputs are HTML and two PDF paths (DocBook and direct XSL-FO), wit
 
 ## Status
 
-The `peachpup-blocks` branch implements an initial publisher using the PeachPup runtime. It consumes Markdown, separate layout and style XML, SVG assets, and Mermaid diagrams. It produces HTML, a direct XSL-FO PDF, a DocBook PDF, and inspectable intermediate files. The Markdown stage has selectable Pandoc and in-process PeachPup readers with a shared XML AST contract. See the [prototype guide](docs/peachpup.md) for setup, supported syntax, and verification.
+The initial publisher uses the PeachPup runtime. It consumes Markdown, separate layout and style XML, SVG assets, and Mermaid diagrams. It produces HTML, a direct XSL-FO PDF, a DocBook PDF, and inspectable intermediate files. The Markdown stage has selectable Pandoc and in-process PeachPup readers with a shared XML AST contract. See the [prototype guide](docs/peachpup.md) for setup, supported syntax, and verification.
 
 ## License
 

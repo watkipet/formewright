@@ -85,6 +85,15 @@ endforeach()
 file(READ "${published}/asset-copy.mmd" asset_graph)
 assert_contains("${asset_graph}" "[\"flow.svg\"]" "Generated asset copy graph")
 assert_contains("${asset_graph}" "[\"rectangle.svg\"]" "Generated asset copy graph")
+assert_contains("${asset_graph}" "[\"collect-results\"]" "Generated asset collector")
+
+execute_process(COMMAND "${BINARY}" --inspect prepare stage-assets batch
+  RESULT_VARIABLE inspect_status OUTPUT_VARIABLE asset_batch ERROR_VARIABLE inspect_error)
+if(NOT inspect_status STREQUAL "0")
+  message(FATAL_ERROR "Asset batch inspection failed: ${inspect_error}")
+endif()
+assert_contains("${asset_batch}" "agent.blocks -> collection.blocks" "Asset agent output")
+assert_contains("${asset_batch}" "collection.graph -> execute.graph" "Asset collection output")
 
 file(READ "${published}/pandoc.xml" ast)
 assert_contains("${ast}" "<Pandoc api-version=" "Pandoc intermediate")
