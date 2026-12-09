@@ -7,8 +7,8 @@ The publication is a composite PeachPup block. It prepares one shared Pandoc XML
 Use CMake 3.23 or newer, GNU Make, a C++20 compiler, JDK 17 or newer, and the tools listed below. The runtime checkout can be adjacent to Formewright or supplied explicitly through `PEACHPUP_RUNTIME_SOURCE`.
 
 ```sh
-git clone --branch block-runtime https://github.com/watkipet/peachpup.runtime.git ../peachpup.runtime
-git -C ../peachpup.runtime checkout a27a66e5357ec12e9fc2c95d0909a784c32aef62
+git clone https://github.com/watkipet/peachpup.runtime.git ../peachpup.runtime
+git -C ../peachpup.runtime checkout d6a8c2466c0e86d1b8c6b09bfe5b24887b597cdb
 
 cmake -S . -B build -G "Unix Makefiles" \
   -DFORMEWRIGHT_SAXON_JAR=/path/to/saxon/saxon-he-12.10.jar \
@@ -41,6 +41,10 @@ build/formewright publish --reader=peachpup tests/fixture/content.md tests/fixtu
 The PeachPup reader covers the publication dialect in the fixtures. It handles simple YAML front matter with scalars and flat lists, ATX and Setext headings, paragraphs and line breaks, emphasis, strong text, inline and fenced code, links and standalone figures, block quotes, nested bullet and decimal lists, and pipe tables. Mermaid fences become code blocks with attributes. Use explicit heading IDs for dependable anchors across readers, especially for non-ASCII headings. Pandoc remains available for features such as footnotes, citations, math, advanced YAML, and syntax outside the tested subset.
 
 The differential test decodes each reader's XML with Pandoc 3.10 and compares the resulting ASTs. It also checks the native XML structure, selected parse failures and identical graph views. The publication fixture runs separately with each reader. The native implementation follows the published XML vocabulary. [Pandoc XML format](https://github.com/jgm/pandoc/blob/4377782a9fa61321e8a6ba87dbb75073e01bf3e7/doc/xml.md)
+
+## Parallel batches
+
+Formewright expands available SVG files into one copy block per file at publish time. The publication includes the realized `asset-copy.mmd` graph when there are assets to copy. The native Markdown reader similarly creates one block per pipe-table body row after identifying the table and its columns. Rows share the parsed input and reference definitions as read-only data. The reader assembles the XML in source order, regardless of which row finishes first. Both batches use up to four workers per read.
 
 ## Publication inputs
 

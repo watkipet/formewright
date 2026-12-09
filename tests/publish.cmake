@@ -82,6 +82,10 @@ foreach(asset IN ITEMS rectangle.svg flow.svg)
   endif()
 endforeach()
 
+file(READ "${published}/asset-copy.mmd" asset_graph)
+assert_contains("${asset_graph}" "[\"flow.svg\"]" "Generated asset copy graph")
+assert_contains("${asset_graph}" "[\"rectangle.svg\"]" "Generated asset copy graph")
+
 file(READ "${published}/pandoc.xml" ast)
 assert_contains("${ast}" "<Pandoc api-version=" "Pandoc intermediate")
 assert_contains("${ast}" "<CodeBlock id=\"flow\"" "Pandoc Mermaid source")

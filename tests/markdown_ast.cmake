@@ -167,6 +167,13 @@ The following line belongs to this paragraph.
 A [forward link][target].
 
 [target]: <https://example.org/resource>
+
+| First | Second |
+| ----- | -----: |
+| One   | 1      |
+| Two   | 2      |
+| Three | 3      |
+| Four  | 4      |
 ]=])
 compare_with_pandoc(composition "${work}/composition.md")
 
