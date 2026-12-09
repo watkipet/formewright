@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "publishing.hpp"
+#include <peachpup/embedded.hpp>
+
+#include <cstdlib>
 
 #include <fstream>
 #include <iostream>
@@ -75,9 +78,21 @@ public:
     fs::path path;
 };
 
-int print_markdown_ast(const fs::path& source, MarkdownReader reader) {
+BlockPtr load_graph(const EmbeddedRuntime& runtime, std::string_view graph,
+                    const fs::path& path, MarkdownReader reader) {
+    const auto* override_path = std::getenv("FORMEWRIGHT_BLOCK_LIBRARY");
+    const auto library = override_path ? path_from_utf8(override_path)
+        : executable_path().parent_path() / FORMEWRIGHT_BLOCK_LIBRARY_FILENAME;
+    std::string key = "formewright.";
+    key += graph;
+    key += reader == MarkdownReader::peachpup ? ".peachpup" : ".pandoc";
+    return runtime.load_native(library).create(
+        {std::move(key), 1, path.empty() ? std::string{} : path_string(path)});
+}
+
+int print_markdown_ast(const EmbeddedRuntime& runtime, const fs::path& source, MarkdownReader reader) {
     Workspace work(fs::temp_directory_path() / "formewright-markdown-ast");
-    Runner runner(markdown_file_block(work.path / "pandoc.xml", reader));
+    Runner runner(load_graph(runtime, "markdown", work.path / "pandoc.xml", reader));
     auto result = runner.read({{"markdown", Value{path_string(source)}}});
     const auto& ast = result.at("ast");
     if (const auto* failure = std::get_if<Failure>(&ast)) {
@@ -99,19 +114,20 @@ int print_markdown_ast(const fs::path& source, MarkdownReader reader) {
 } // namespace
 
 int main(int argc, char** argv) try {
+    EmbeddedRuntime runtime;
     const std::string_view command = argc >= 2 ? argv[1] : "";
     int next = 2;
     const auto reader = read_reader_option(argc, argv, next, command == "markdown-ast"
         ? MarkdownReader::peachpup : MarkdownReader::pandoc);
     if (command == "--inspect" || command == "--mermaid") {
         const std::vector<std::string> path(argv + next, argv + argc);
-        const auto graph = publishing_graph({}, reader);
+        const auto graph = load_graph(runtime, "publication", {}, reader);
         const auto& block = inspect(*graph, path);
         std::cout << (command == "--inspect" ? describe(block) : mermaid(block));
         return 0;
     }
     if (command == "markdown-ast" && argc - next == 1) {
-        return print_markdown_ast(path_from_utf8(argv[next]), reader);
+        return print_markdown_ast(runtime, path_from_utf8(argv[next]), reader);
     }
     if (command != "publish" || argc - next != 5) {
         std::cerr << "Usage: formewright publish [--reader=pandoc|peachpup] CONTENT.md LAYOUT.xml STYLE.xml ASSETS OUTPUT\n"
@@ -128,7 +144,7 @@ int main(int argc, char** argv) try {
     }
 
     Workspace work(output);
-    Runner runner(publishing_graph(work.path, reader));
+    Runner runner(load_graph(runtime, "publication", work.path, reader));
     auto outputs = runner.read({{"markdown", Value{path_string(path_from_utf8(argv[next]))}},
                                 {"layout", Value{path_string(path_from_utf8(argv[next + 1]))}},
                                 {"style", Value{path_string(path_from_utf8(argv[next + 2]))}},
