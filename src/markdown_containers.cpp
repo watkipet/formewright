@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "markdown_syntax.hpp"
-#include "parallel_map.hpp"
+#include "agent_batch.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -361,22 +361,28 @@ std::optional<ParsedBlock> table(std::span<const std::string_view> lines,
     output += "</TableHead>\n<TableBody row-head-columns=\"0\">\n<header />\n<body>\n";
     if (!rows.empty()) {
         using namespace peachpup::runtime;
-        auto row = Block::primitive("Convert one table row",
-            {{{"index", Type::integer}}, {{"xml", Type::text}}},
-            [&rows = std::as_const(rows), &references, count](const Signals& inputs) {
-                const auto index = std::get<std::int64_t>(std::get<Value>(inputs.at("index")));
-                std::string xml;
-                append_row(xml, rows.at(static_cast<std::size_t>(index)), count, references);
-                return Signals{{"xml", Value{std::move(xml)}}};
+        auto batch = agent_batch("Convert Markdown table rows", "Create a Markdown row block",
+            [&rows = std::as_const(rows), &references, count](const Value& item) {
+                const auto index = static_cast<std::size_t>(std::get<std::int64_t>(item));
+                return Block::primitive("Convert one table row", {{}, {{"xml", Type::text}}},
+                    [row = &rows.at(index), &references, count](const Signals&) {
+                        std::string xml;
+                        append_row(xml, *row, count, references);
+                        return Signals{{"xml", Value{std::move(xml)}}};
+                    });
             });
-        std::vector<std::string> names;
-        Signals inputs;
+        std::vector<Element> items;
+        items.reserve(rows.size());
         for (std::size_t i = 0; i < rows.size(); ++i) {
-            names.push_back("row-" + std::to_string(i + 1));
-            inputs.emplace(names.back(), Value{static_cast<std::int64_t>(i)});
+            items.push_back({"row-" + std::to_string(i + 1), Value{static_cast<std::int64_t>(i)}});
         }
-        auto batch = Block::map("Convert Markdown table rows", std::move(row), names);
-        for (const auto& xml : mapped_text(std::move(batch), inputs)) {
+        const auto result = Runner(batch).read(
+            {{"items", Value{std::make_shared<const Collection>(std::move(items))}}}, {"results"});
+        if (const auto* failure = std::get_if<Failure>(&result.at("results"))) {
+            throw std::runtime_error(failure->message);
+        }
+        const auto& collected = *std::get<CollectionPtr>(std::get<Value>(result.at("results")));
+        for (const auto& xml : collected_text(collected)) {
             output += xml;
         }
     }

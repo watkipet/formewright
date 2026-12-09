@@ -8,7 +8,7 @@ Use CMake 3.23 or newer, GNU Make, a C++20 compiler, JDK 17 or newer, and the to
 
 ```sh
 git clone https://github.com/watkipet/peachpup.runtime.git ../peachpup.runtime
-git -C ../peachpup.runtime checkout d6a8c2466c0e86d1b8c6b09bfe5b24887b597cdb
+git -C ../peachpup.runtime checkout 12964367df6b13324698ee0eb68634586d988ac0
 
 cmake -S . -B build -G "Unix Makefiles" \
   -DFORMEWRIGHT_SAXON_JAR=/path/to/saxon/saxon-he-12.10.jar \
@@ -42,9 +42,11 @@ The PeachPup reader covers the publication dialect in the fixtures. It handles s
 
 The differential test decodes each reader's XML with Pandoc 3.10 and compares the resulting ASTs. It also checks the native XML structure, selected parse failures and identical graph views. The publication fixture runs separately with each reader. The native implementation follows the published XML vocabulary. [Pandoc XML format](https://github.com/jgm/pandoc/blob/4377782a9fa61321e8a6ba87dbb75073e01bf3e7/doc/xml.md)
 
-## Parallel batches
+## Agent-created block collections
 
-Formewright expands available SVG files into one copy block per file at publish time. The publication includes the realized `asset-copy.mmd` graph when there are assets to copy. The native Markdown reader similarly creates one block per pipe-table body row after identifying the table and its columns. Rows share the parsed input and reference definitions as read-only data. The reader assembles the XML in source order, regardless of which row finishes first. Both batches use up to four workers per read.
+The asset discovery block emits an ordered collection of SVG paths. A deterministic agent block creates one copy block per path. A collection block assembles the work into a graph, and an execution block runs its members with up to four workers. Use `formewright --inspect prepare stage-assets batch` to see those stages. The publication includes the realized `asset-copy.mmd` graph when there are assets to copy.
+
+The native Markdown reader uses the same agent and collection stages for the body rows of each pipe table. Row blocks share access to the parsed input and reference definitions as read-only data. The collection keeps the XML rows in source order.
 
 ## Publication inputs
 

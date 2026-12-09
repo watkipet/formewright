@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "publishing.hpp"
 #include "markdown_graph.hpp"
-#include "parallel_map.hpp"
+#include "agent_batch.hpp"
 #include "process.hpp"
 #include "tools.hpp"
 
@@ -89,37 +89,54 @@ void saxon(const std::string& input, const char* stylesheet, const fs::path& out
     run_process(args);
 }
 
-BlockPtr source_graph(const fs::path& work, MarkdownReader reader) {
-    auto parse = markdown_file_block(work / "pandoc.xml", reader);
-    auto assets = stage("Stage checked-in SVG assets", text_ports({"assets"}), "assets",
-        work / "assets", [](const Paths& in, const fs::path& out) {
-            const auto source = path_from_utf8(in.at("assets"));
+BlockPtr asset_graph(const fs::path& work) {
+    const auto out = work / "assets";
+    auto discover = Block::primitive("Discover checked-in SVG assets",
+        {{{"assets", Type::text}}, {{"items", Type::collection}}}, [out](const Signals& in) {
+            const auto source = path_from_utf8(std::get<std::string>(std::get<Value>(in.at("assets"))));
             fs::create_directory(out);
-            std::vector<std::string> names;
-            Signals arguments;
+            std::vector<Element> items;
             for (const auto& item : fs::directory_iterator(source)) {
                 if (item.symlink_status().type() == fs::file_type::regular &&
                     item.path().extension() == ".svg") {
-                    names.push_back(utf8(item.path().filename()));
-                    arguments.emplace(names.back(), Value{utf8(item.path())});
+                    items.push_back({utf8(item.path().filename()), Value{utf8(item.path())}});
                 }
             }
-            if (names.empty()) {
-                return;
-            }
-            std::ranges::sort(names);
-            auto copy = Block::primitive("Copy one SVG asset",
-                {text_ports({"source"}), text_ports({"asset"})}, [out](const Signals& in) {
-                    const auto path = path_from_utf8(std::get<std::string>(
-                        std::get<Value>(in.at("source"))));
-                    const auto target = out / path.filename();
-                    fs::copy_file(path, target);
+            std::ranges::sort(items, {}, &Element::name);
+            return Signals{{"items", Value{std::make_shared<const Collection>(std::move(items))}}};
+        });
+    auto batch = formewright::agent_batch("Copy SVG assets", "Create an SVG copy block",
+        [out](const Value& item) {
+            const auto source = path_from_utf8(std::get<std::string>(item));
+            const auto target = out / source.filename();
+            return Block::primitive("Copy one SVG asset", {{}, {{"asset", Type::text}}},
+                [source, target](const Signals&) {
+                    fs::copy_file(source, target);
                     return Signals{{"asset", Value{utf8(target)}}};
                 });
-            auto batch = Block::map("Copy SVG assets", std::move(copy), names);
-            (void)formewright::mapped_text(batch, arguments);
-            write_file(out.parent_path() / "asset-copy.mmd", mermaid(*batch));
         });
+    auto finish = Block::primitive("Verify asset copies and export their graph",
+        {{{"results", Type::collection}, {"graph", Type::block}}, {{"assets", Type::text}}},
+        [out](const Signals& in) {
+            const auto& results = *std::get<CollectionPtr>(std::get<Value>(in.at("results")));
+            (void)formewright::collected_text(results);
+            if (!results.elements.empty()) {
+                const auto& graph = *std::get<BlockPtr>(std::get<Value>(in.at("graph")));
+                write_file(out.parent_path() / "asset-copy.mmd", mermaid(graph));
+            }
+            return Signals{{"assets", Value{utf8(out)}}};
+        });
+    return Block::composite("Stage checked-in SVG assets",
+        {{{"assets", Type::text}}, {{"assets", Type::text}}},
+        {{{"discover", discover}, {"batch", batch}, {"finish", finish}},
+         {{{"", "assets"}, {"discover", "assets"}}, {{"discover", "items"}, {"batch", "items"}},
+          {{"batch", "results"}, {"finish", "results"}}, {{"batch", "graph"}, {"finish", "graph"}},
+          {{"finish", "assets"}, {"", "assets"}}}});
+}
+
+BlockPtr source_graph(const fs::path& work, MarkdownReader reader) {
+    auto parse = markdown_file_block(work / "pandoc.xml", reader);
+    auto assets = asset_graph(work);
     auto diagrams = stage("Extract Mermaid source from the AST", text_ports({"ast"}),
         "sources", work / "mermaid", [](const Paths& in, const fs::path& out) {
             fs::create_directory(out);
