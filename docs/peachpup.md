@@ -8,7 +8,7 @@ Use CMake 3.23 or newer, GNU Make, a C++20 compiler, JDK 17 or newer, and the to
 
 ```sh
 git clone https://github.com/watkipet/peachpup.runtime.git ../peachpup.runtime
-git -C ../peachpup.runtime checkout ef851031cb9a7b4311864031f06501ba4b90ab7c
+git -C ../peachpup.runtime checkout 93bff19415102dcb4ad2641eaae60405762d288b
 
 cmake -S . -B build -G "Unix Makefiles" \
   -DFORMEWRIGHT_SAXON_JAR=/path/to/saxon/saxon-he-12.10.jar \
@@ -50,9 +50,9 @@ The differential test decodes each reader's XML with Pandoc 3.10 and compares th
 
 ## Agent-created block collections
 
-The asset discovery block emits an ordered sequence of SVG paths. A deterministic agent creates one copy block per path and emits a collection block containing those copy blocks as named children. The execution block receives that collection directly and runs its members with up to four workers. Use `formewright --inspect prepare stage-assets batch` to see those stages. The publication includes the realized `asset-copy.mmd` graph when there are assets to copy.
+The asset discovery block emits a block with one named child per SVG path. A deterministic agent creates one copy block per path and emits a collection block containing those copy blocks as named children. The execution block receives that collection directly and runs its members with up to four workers. Use `formewright --inspect prepare stage-assets batch` to see those stages. The publication includes the realized `asset-copy.mmd` graph when there are assets to copy.
 
-The native Markdown reader uses the same collection-building agent and executor for the body rows of each pipe table. Row blocks share access to the parsed input and reference definitions as read-only data. The collection keeps the XML rows in source order.
+The native Markdown reader uses the same collection-building agent and executor for the body rows of each pipe table. Row blocks share access to the parsed input and reference definitions as read-only data. The result block exposes the XML rows in source order.
 
 ## Publication inputs
 

@@ -92,7 +92,7 @@ void saxon(const std::string& input, const char* stylesheet, const fs::path& out
 BlockPtr asset_graph(const fs::path& work) {
     const auto out = work / "assets";
     auto discover = Block::primitive("Discover checked-in SVG assets",
-        {{{"assets", Type::text}}, {{"items", Type::sequence}}}, [out](const Signals& in) {
+        {{{"assets", Type::text}}, {{"items", Type::block}}}, [out](const Signals& in) {
             const auto source = path_from_utf8(std::get<std::string>(std::get<Value>(in.at("assets"))));
             fs::create_directory(out);
             std::vector<Element> items;
@@ -103,7 +103,7 @@ BlockPtr asset_graph(const fs::path& work) {
                 }
             }
             std::ranges::sort(items, {}, &Element::name);
-            return Signals{{"items", Value{std::make_shared<const Sequence>(std::move(items))}}};
+            return Signals{{"items", Value{Block::values("SVG asset paths", std::move(items))}}};
         });
     auto batch = formewright::agent_batch("Copy SVG assets", "Create an SVG copy block",
         [out](const Value& item) {
@@ -116,11 +116,10 @@ BlockPtr asset_graph(const fs::path& work) {
                 });
         });
     auto finish = Block::primitive("Verify asset copies and export their graph",
-        {{{"results", Type::sequence}, {"graph", Type::block}}, {{"assets", Type::text}}},
+        {{{"results", Type::block}, {"graph", Type::block}}, {{"assets", Type::text}}},
         [out](const Signals& in) {
-            const auto& results = *std::get<SequencePtr>(std::get<Value>(in.at("results")));
-            (void)formewright::collected_text(results);
-            if (!results.elements.empty()) {
+            const auto& results = std::get<BlockPtr>(std::get<Value>(in.at("results")));
+            if (!formewright::collected_text(results).empty()) {
                 const auto& graph = *std::get<BlockPtr>(std::get<Value>(in.at("graph")));
                 write_file(out.parent_path() / "asset-copy.mmd", mermaid(graph));
             }

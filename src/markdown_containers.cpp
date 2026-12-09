@@ -377,11 +377,11 @@ std::optional<ParsedBlock> table(std::span<const std::string_view> lines,
             items.push_back({"row-" + std::to_string(i + 1), Value{static_cast<std::int64_t>(i)}});
         }
         const auto result = Runner(batch).read(
-            {{"items", Value{std::make_shared<const Sequence>(std::move(items))}}}, {"results"});
+            {{"items", Value{Block::values("Table row indices", std::move(items))}}}, {"results"});
         if (const auto* failure = std::get_if<Failure>(&result.at("results"))) {
             throw std::runtime_error(failure->message);
         }
-        const auto& collected = *std::get<SequencePtr>(std::get<Value>(result.at("results")));
+        const auto& collected = std::get<BlockPtr>(std::get<Value>(result.at("results")));
         for (const auto& xml : collected_text(collected)) {
             output += xml;
         }
