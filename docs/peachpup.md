@@ -8,7 +8,7 @@ Use CMake 3.23 or newer, GNU Make, a C++20 compiler, JDK 17 or newer, and the to
 
 ```sh
 git clone https://github.com/watkipet/peachpup.runtime.git ../peachpup.runtime
-git -C ../peachpup.runtime checkout 12964367df6b13324698ee0eb68634586d988ac0
+git -C ../peachpup.runtime checkout 9f8703773058d16013f0390cfc4bcbd7a80cf000
 
 cmake -S . -B build -G "Unix Makefiles" \
   -DFORMEWRIGHT_SAXON_JAR=/path/to/saxon/saxon-he-12.10.jar \
@@ -26,6 +26,12 @@ build/formewright publish tests/fixture/content.md tests/fixture/layout.xml \
 ```
 
 `publish` expects an existing parent directory and a new output directory. Open `index.html` for HTML and `direct.pdf` or `docbook.pdf` for print. The same directory contains the Pandoc AST, extracted Mermaid sources, normalized publication XML, DocBook, both XSL-FO files and the parity report. Inspect and Mermaid-export accept paths of child names to show just the selected subtree. The executable that publishes the document generates these views from its block definitions.
+
+## Load the publishing blocks
+
+The executable embeds `PeachPup::Runtime` and loads `formewright_blocks` as a project library. Keep the generated library beside the executable when copying a build. To use a library at a different location, set `FORMEWRIGHT_BLOCK_LIBRARY` to its path. The executable and library use the same PeachPup headers and C++ toolchain.
+
+The module exposes publication blocks through `formewright.publication.peachpup` and `formewright.publication.pandoc`, and the reader blocks through `formewright.markdown.peachpup` and `formewright.markdown.pandoc`. All four currently declare implementation version 1 and take a UTF-8 path for their staging or output configuration. Publishing, AST generation, inspection and Mermaid export use the loaded definitions. The standalone simulated OS and graph codec are optional runtime targets.
 
 ## Markdown readers
 

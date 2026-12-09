@@ -29,8 +29,8 @@ if(FORMEWRIGHT_MERMAID_NODE OR FORMEWRIGHT_MERMAID_JS)
   endif()
 endif()
 configure_file(cmake/tools.hpp.in generated/tools.hpp @ONLY)
-add_executable(formewright
-  src/main.cpp
+add_library(formewright_blocks MODULE
+  src/module.cpp
   src/publishing.cpp
   src/agent_batch.cpp
   src/markdown_graph.cpp
@@ -40,12 +40,18 @@ add_executable(formewright
   src/markdown_inline.cpp
   src/markdown_containers.cpp)
 if(WIN32)
-  target_sources(formewright PRIVATE src/process_windows.cpp)
+  target_sources(formewright_blocks PRIVATE src/process_windows.cpp)
 else()
-  target_sources(formewright PRIVATE src/process_posix.cpp)
+  target_sources(formewright_blocks PRIVATE src/process_posix.cpp)
 endif()
-target_include_directories(formewright PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_include_directories(formewright_blocks PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_link_libraries(formewright_blocks PRIVATE PeachPup::Runtime)
+set_target_properties(formewright_blocks PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden)
+
+add_executable(formewright src/main.cpp)
 target_link_libraries(formewright PRIVATE PeachPup::Runtime)
+target_compile_definitions(formewright PRIVATE FORMEWRIGHT_BLOCK_LIBRARY_FILENAME="$<TARGET_FILE_NAME:formewright_blocks>")
+add_dependencies(formewright formewright_blocks)
 if(BUILD_TESTING)
   add_test(NAME formewright.publish
     COMMAND "${CMAKE_COMMAND}" "-DBINARY=$<TARGET_FILE:formewright>"
