@@ -19,12 +19,28 @@ ctest --test-dir build --output-on-failure
 
 build/formewright --inspect
 build/formewright --inspect docbook validate
+build/formewright --inspect prepare parse
 build/formewright --mermaid > build/publication-graph.mmd
 build/formewright publish tests/fixture/content.md tests/fixture/layout.xml \
   tests/fixture/style.xml tests/fixture/assets build/example
 ```
 
 `publish` expects an existing parent directory and a new output directory. Open `index.html` for HTML and `direct.pdf` or `docbook.pdf` for print. The same directory contains the Pandoc AST, extracted Mermaid sources, normalized publication XML, DocBook, both XSL-FO files and the parity report. Inspect and Mermaid-export accept paths of child names to show just the selected subtree. The executable that publishes the document generates these views from its block definitions.
+
+## Markdown readers
+
+Publishing defaults to the Pandoc Markdown reader. Use `publish --reader=peachpup` to select the in-process reader. Both implementations use the same file input and Pandoc XML AST output, and both expose the same generated drill-down. The PeachPup graph reads the source, validates and normalizes UTF-8, splits front matter and body, converts both to XML AST fragments, then assembles and writes the document. Its leaves are C++. The Pandoc implementation uses the runtime's kernel substitution. Pandoc also supplies the later HTML and DocBook writers in both pipelines.
+
+```sh
+build/formewright markdown-ast tests/fixture/content.md > build/peachpup.xml
+build/formewright markdown-ast --reader=pandoc tests/fixture/content.md > build/pandoc.xml
+build/formewright publish --reader=peachpup tests/fixture/content.md tests/fixture/layout.xml \
+  tests/fixture/style.xml tests/fixture/assets build/native-example
+```
+
+The PeachPup reader covers the publication dialect in the fixtures. It handles simple YAML front matter with scalars and flat lists, ATX and Setext headings, paragraphs and line breaks, emphasis, strong text, inline and fenced code, links and standalone figures, block quotes, nested bullet and decimal lists, and pipe tables. Mermaid fences become code blocks with attributes. Use explicit heading IDs for dependable anchors across readers, especially for non-ASCII headings. Pandoc remains available for features such as footnotes, citations, math, advanced YAML, and syntax outside the tested subset.
+
+The differential test decodes each reader's XML with Pandoc 3.10 and compares the resulting ASTs. It also checks the native XML structure, selected parse failures and identical graph views. The publication fixture runs separately with each reader. The native implementation follows the published XML vocabulary. [Pandoc XML format](https://github.com/jgm/pandoc/blob/4377782a9fa61321e8a6ba87dbb75073e01bf3e7/doc/xml.md)
 
 ## Publication inputs
 

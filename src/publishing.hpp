@@ -3,4 +3,9 @@
 #include <filesystem>
 #include <peachpup/blocks.hpp>
 
-peachpup::runtime::BlockPtr publishing_graph(const std::filesystem::path& work);
+enum class MarkdownReader { pandoc, peachpup };
+
+peachpup::runtime::BlockPtr markdown_file_block(const std::filesystem::path& output,
+                                               MarkdownReader reader);
+peachpup::runtime::BlockPtr publishing_graph(const std::filesystem::path& work,
+                                           MarkdownReader reader = MarkdownReader::pandoc);

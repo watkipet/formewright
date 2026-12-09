@@ -18,7 +18,7 @@ The intended outputs are HTML and two PDF paths (DocBook and direct XSL-FO), wit
 
 ## Status
 
-The `peachpup-blocks` branch implements an initial publisher using the PeachPup runtime. It consumes Markdown, separate layout and style XML, SVG assets, and Mermaid diagrams. It produces HTML, a direct XSL-FO PDF, a DocBook PDF, and inspectable intermediate files. The branch treats the [publishing requirements](docs/requirements.md) as its baseline. See the [prototype guide](docs/peachpup.md) for setup, the supported input vocabulary, and verification.
+The `peachpup-blocks` branch implements an initial publisher using the PeachPup runtime. It consumes Markdown, separate layout and style XML, SVG assets, and Mermaid diagrams. It produces HTML, a direct XSL-FO PDF, a DocBook PDF, and inspectable intermediate files. The Markdown stage has selectable Pandoc and in-process PeachPup readers with a shared XML AST contract. See the [prototype guide](docs/peachpup.md) for setup, supported syntax, and verification.
 
 ## License
 

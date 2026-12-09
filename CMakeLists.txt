@@ -29,7 +29,15 @@ if(FORMEWRIGHT_MERMAID_NODE OR FORMEWRIGHT_MERMAID_JS)
   endif()
 endif()
 configure_file(cmake/tools.hpp.in generated/tools.hpp @ONLY)
-add_executable(formewright src/main.cpp src/publishing.cpp)
+add_executable(formewright
+  src/main.cpp
+  src/publishing.cpp
+  src/markdown_graph.cpp
+  src/markdown_source.cpp
+  src/markdown_metadata.cpp
+  src/markdown_body.cpp
+  src/markdown_inline.cpp
+  src/markdown_containers.cpp)
 if(WIN32)
   target_sources(formewright PRIVATE src/process_windows.cpp)
 else()
@@ -43,4 +51,15 @@ if(BUILD_TESTING)
       "-DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixture"
       "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/publication test"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/publish.cmake")
+  add_test(NAME formewright.publish-native
+    COMMAND "${CMAKE_COMMAND}" "-DBINARY=$<TARGET_FILE:formewright>"
+      "-DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixture"
+      "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/native publication test" -DREADER=peachpup
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/publish.cmake")
+  add_test(NAME formewright.markdown-ast
+    COMMAND "${CMAKE_COMMAND}" "-DBINARY=$<TARGET_FILE:formewright>"
+      "-DPANDOC=${FORMEWRIGHT_PANDOC}"
+      "-DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixture"
+      "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/markdown ast test"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/markdown_ast.cmake")
 endif()

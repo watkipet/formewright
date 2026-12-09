@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "publishing.hpp"
+#include "markdown_graph.hpp"
 #include "process.hpp"
 #include "tools.hpp"
 
 #include <algorithm>
 #include <fstream>
+#include <iterator>
 #include <stdexcept>
 
 namespace fs = std::filesystem;
@@ -86,12 +88,8 @@ void saxon(const std::string& input, const char* stylesheet, const fs::path& out
     run_process(args);
 }
 
-BlockPtr source_graph(const fs::path& work) {
-    auto parse = stage("Parse Markdown with Pandoc", text_ports({"markdown"}), "ast",
-        work / "pandoc.xml", [](const Paths& in, const fs::path& out) {
-            run_process({tools::pandoc, "--from=markdown-raw_html-raw_tex",
-                         "--to=xml", "--output=" + utf8(out), in.at("markdown")});
-        });
+BlockPtr source_graph(const fs::path& work, MarkdownReader reader) {
+    auto parse = markdown_file_block(work / "pandoc.xml", reader);
     auto assets = stage("Stage checked-in SVG assets", text_ports({"assets"}), "assets",
         work / "assets", [](const Paths& in, const fs::path& out) {
             const auto source = path_from_utf8(in.at("assets"));
@@ -331,10 +329,42 @@ BlockPtr verification_graph(const fs::path& work) {
 }
 } // namespace
 
-BlockPtr publishing_graph(const fs::path& work) {
+BlockPtr markdown_file_block(const fs::path& output, MarkdownReader reader) {
+    const Contract contract{text_ports({"markdown"}), text_ports({"ast"})};
+    auto read = Block::primitive("Read Markdown source file",
+        {text_ports({"markdown"}), text_ports({"source"})}, [](const Signals& in) {
+            const auto& path = std::get<std::string>(std::get<Value>(in.at("markdown")));
+            std::ifstream file(path_from_utf8(path), std::ios::binary);
+            if (!file) {
+                throw std::runtime_error("cannot open " + path);
+            }
+            std::string source{std::istreambuf_iterator<char>(file), {}};
+            if (file.bad()) {
+                throw std::runtime_error("cannot read " + path);
+            }
+            return Signals{{"source", Value{std::move(source)}}};
+        });
+    auto write = stage("Write the XML AST file", text_ports({"xml"}), "ast", output,
+        [](const Paths& in, const fs::path& out) { write_file(out, in.at("xml")); });
+    auto logical = Block::composite("Read Markdown into a Pandoc XML AST", contract,
+        {{{"read", read}, {"convert", formewright::markdown::ast_graph()}, {"write", write}},
+         {{{"", "markdown"}, {"read", "markdown"}}, {{"read", "source"}, {"convert", "source"}},
+          {{"convert", "xml"}, {"write", "xml"}}, {{"write", "ast"}, {"", "ast"}}}});
+    if (reader == MarkdownReader::peachpup) {
+        return logical;
+    }
+    auto pandoc = stage("Parse Markdown with Pandoc", contract.inputs, "ast", output,
+        [](const Paths& in, const fs::path& out) {
+            run_process({tools::pandoc, "--from=markdown-raw_html-raw_tex",
+                         "--to=xml", "--output=" + utf8(out), in.at("markdown")});
+        });
+    return logical->with_kernel(pandoc->kernel);
+}
+
+BlockPtr publishing_graph(const fs::path& work, MarkdownReader reader) {
     return Block::composite("Formewright publication",
         {text_ports({"markdown", "assets", "layout", "style"}), text_ports({"html", "direct", "docbook", "report"})},
-        {{{"prepare", source_graph(work)}, {"html", html_graph(work)}, {"direct", direct_graph(work)},
+        {{{"prepare", source_graph(work, reader)}, {"html", html_graph(work)}, {"direct", direct_graph(work)},
           {"docbook", docbook_graph(work)}, {"verify", verification_graph(work)}},
          {{{"", "markdown"}, {"prepare", "markdown"}}, {{"", "assets"}, {"prepare", "assets"}},
           {{"", "layout"}, {"prepare", "layout"}}, {{"", "style"}, {"prepare", "style"}},

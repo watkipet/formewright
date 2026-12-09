@@ -7,6 +7,11 @@ foreach(argument IN ITEMS BINARY FIXTURE OUTPUT)
   endif()
 endforeach()
 
+set(reader_option)
+if(DEFINED READER)
+  list(APPEND reader_option "--reader=${READER}")
+endif()
+
 # Exercise a path containing spaces and isolate concurrent/retried test runs.
 string(RANDOM LENGTH 12 ALPHABET "0123456789abcdef" run_id)
 set(work "${OUTPUT}-${run_id}")
@@ -21,7 +26,7 @@ endfunction()
 
 function(run_publication content layout output expected_failure)
   execute_process(
-    COMMAND "${BINARY}" publish "${content}" "${layout}" "${FIXTURE}/style.xml"
+    COMMAND "${BINARY}" publish ${reader_option} "${content}" "${layout}" "${FIXTURE}/style.xml"
       "${FIXTURE}/assets" "${output}"
     RESULT_VARIABLE status OUTPUT_VARIABLE stdout ERROR_VARIABLE stderr
     ENCODING UTF-8

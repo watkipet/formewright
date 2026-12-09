@@ -64,5 +64,5 @@ jobs:
             -DFORMEWRIGHT_FOP_HOME="$tools/fop-2.12/fop"
       - name: Build
         run: cmake --build build --parallel
-      - name: Test the publication
-        run: ctest --test-dir build --output-on-failure --no-tests=error -R '^formewright\.publish$'
+      - name: Verify both Markdown readers and their publications
+        run: ctest --test-dir build --parallel 3 --output-on-failure --no-tests=error
