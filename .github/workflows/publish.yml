@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Publish the fixture
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    env:
+      TZ: UTC
+      LC_ALL: C.UTF-8
+    steps:
+      - name: Check out Formewright
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check out the PeachPup runtime
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: watkipet/peachpup.runtime
+          ref: a27a66e5357ec12e9fc2c95d0909a784c32aef62
+          path: .deps/peachpup.runtime
+          persist-credentials: false
+      - name: Set up Java 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install system tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y xsltproc poppler-utils
+      - name: Install publishing tools
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir -p formewright-tools
+          cd formewright-tools
+          curl -fsSL --retry 3 -o pandoc.tar.gz https://github.com/jgm/pandoc/releases/download/3.10/pandoc-3.10-linux-amd64.tar.gz
+          curl -fsSL --retry 3 -o saxon.zip https://github.com/Saxonica/Saxon-HE/releases/download/SaxonHE12-10/SaxonHE12-10J.zip
+          curl -fsSL --retry 3 -o docbook.deb https://deb.debian.org/debian/pool/main/d/docbook-xsl/docbook-xsl-ns_1.79.2+dfsg-2_all.deb
+          curl -fsSL --retry 3 -o fop.tar.gz https://archive.apache.org/dist/xmlgraphics/fop/binaries/fop-2.12-bin.tar.gz
+          sha256sum --check <<'CHECKSUMS'
+          e0f8af62d0f267d22baa5bcefe6d5dda3a097ccc60de794b759fe03159923244  pandoc.tar.gz
+          1c7db9f726df835349c64edd631de0310eca31291100230064eba153f607b0be  saxon.zip
+          920224efa06d8a98257b94215b291aedfe98ad753feca807a13f0a970ba20dd5  docbook.deb
+          f43bf5227557c2653105f4494bb2c3c4e7715cef21997286a16e9847399b81a4  fop.tar.gz
+          CHECKSUMS
+          tar -xzf pandoc.tar.gz
+          unzip -q saxon.zip -d saxon
+          dpkg-deb --extract docbook.deb docbook
+          tar -xzf fop.tar.gz
+      - name: Configure with GNU Make
+        run: |
+          tools="$RUNNER_TEMP/formewright-tools"
+          cmake -S . -B build -G "Unix Makefiles" \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON \
+            -DPEACHPUP_RUNTIME_SOURCE="$GITHUB_WORKSPACE/.deps/peachpup.runtime" \
+            -DFORMEWRIGHT_PANDOC="$tools/pandoc-3.10/bin/pandoc" \
+            -DFORMEWRIGHT_SAXON_JAR="$tools/saxon/saxon-he-12.10.jar" \
+            -DFORMEWRIGHT_DOCBOOK_FO="$tools/docbook/usr/share/xml/docbook/stylesheet/docbook-xsl-ns/fo/docbook.xsl" \
+            -DFORMEWRIGHT_FOP_HOME="$tools/fop-2.12/fop"
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Test the publication
+        run: ctest --test-dir build --output-on-failure --no-tests=error -R '^formewright\.publish$'

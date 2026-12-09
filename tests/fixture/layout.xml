@@ -1,0 +1,7 @@
+<layout>
+  <page width-mm="210" height-mm="297" margin-mm="20"/>
+  <figure id="picture" width-mm="60" min-width-mm="50" max-width-mm="80"
+          min-height-mm="20" max-height-mm="40" min-ratio="1.8" max-ratio="2.2"/>
+  <figure id="flow" width-mm="75" min-width-mm="60" max-width-mm="90"
+          min-height-mm="20" max-height-mm="30" min-ratio="2.8" max-ratio="3.2"/>
+</layout>

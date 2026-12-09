@@ -18,7 +18,7 @@ The intended outputs are HTML and two PDF paths (DocBook and direct XSL-FO), wit
 
 ## Status
 
-Design stage. No working publishing engine or installation commands yet. Formewright's own documentation is intended to become a self-hosting test case. PeachPup is an intended early consumer, not a dependency.
+The `peachpup-blocks` branch implements an initial publisher using the PeachPup runtime. It consumes Markdown, separate layout and style XML, SVG assets, and Mermaid diagrams. It produces HTML, a direct XSL-FO PDF, a DocBook PDF, and inspectable intermediate files. The branch treats the [publishing requirements](docs/requirements.md) as its baseline. See the [prototype guide](docs/peachpup.md) for setup, the supported input vocabulary, and verification.
 
 ## License
 

@@ -1,0 +1,40 @@
+# Publishing with PeachPup blocks
+
+The publication is a composite PeachPup block. It prepares one shared Pandoc XML document, then feeds HTML, direct XSL-FO and DocBook branches. PDF verification compares the rendered text. A publication appears at the requested output directory after all branches succeed.
+
+## Build and inspect
+
+Use CMake 3.23 or newer, GNU Make, a C++20 compiler, JDK 17 or newer, and the tools listed below. The runtime checkout can be adjacent to Formewright or supplied explicitly through `PEACHPUP_RUNTIME_SOURCE`.
+
+```sh
+git clone --branch block-runtime https://github.com/watkipet/peachpup.runtime.git ../peachpup.runtime
+git -C ../peachpup.runtime checkout a27a66e5357ec12e9fc2c95d0909a784c32aef62
+
+cmake -S . -B build -G "Unix Makefiles" \
+  -DFORMEWRIGHT_SAXON_JAR=/path/to/saxon/saxon-he-12.10.jar \
+  -DFORMEWRIGHT_DOCBOOK_FO=/path/to/docbook-xsl-ns/fo/docbook.xsl \
+  -DFORMEWRIGHT_FOP_HOME=/path/to/fop-2.12/fop
+cmake --build build
+ctest --test-dir build --output-on-failure
+
+build/formewright --inspect
+build/formewright --inspect docbook validate
+build/formewright --mermaid > build/publication-graph.mmd
+build/formewright publish tests/fixture/content.md tests/fixture/layout.xml \
+  tests/fixture/style.xml tests/fixture/assets build/example
+```
+
+`publish` expects an existing parent directory and a new output directory. Open `index.html` for HTML and `direct.pdf` or `docbook.pdf` for print. The same directory contains the Pandoc AST, extracted Mermaid sources, normalized publication XML, DocBook, both XSL-FO files and the parity report. Inspect and Mermaid-export accept paths of child names to show just the selected subtree. The executable that publishes the document generates these views from its block definitions.
+
+## Publication inputs
+
+- The Markdown needs a title in its metadata. Give headings and referenced figures stable identifiers. The common fixture exercises emphasis, code, tables, headings, links and figures.
+- Keep the layout and style XML in separate versioned files. Layout declares page dimensions and margins in millimeters. A figure contract can specify a placement width, width and height intervals, and an aspect-ratio interval. The publisher checks that the SVG viewBox, the proposed print dimensions and the page's printable area have a feasible intersection at that width. It leaves responsive HTML free to scale an image down on smaller screens.
+- The style specifies body font family and size, text color, heading color and link color. Choose one of the supported generic font families shown in the fixture.
+- Refer to SVGs as `assets/filename.svg`. A Mermaid fence needs a unique ID and caption. For example, use `{.mermaid #workflow caption="Publishing workflow"}` on the opening fence. The publisher uses a checked-in `assets/workflow.svg` when present. To render missing diagrams from their source, configure both `FORMEWRIGHT_MERMAID_NODE` and `FORMEWRIGHT_MERMAID_JS` with an installed Node executable and Mermaid CLI entry point. Install Chromium ahead of time and set `PUPPETEER_EXECUTABLE_PATH` when using an existing browser. The fixture's pre-rendered mode has no browser requirement.
+
+## Toolchain and verification
+
+The macOS build used Apple Clang 21, CMake 3.31.12, GNU Make 3.81, Pandoc 3.10, Saxon-HE 12.10, DocBook XSL NS 1.79.2, xsltproc 1.1.45, Apache FOP 2.12, JDK 21.0.4 and Poppler 26.02.0. The generated flowchart test also used Node 24.23.0, Mermaid CLI 12.2.0 and Chrome 149.0.7827.116. CMake finds Pandoc, Java, xsltproc and pdftotext on `PATH`. The Saxon distribution's companion libraries need to remain beside its JAR. Use the FOP distribution directory containing `build/` and `lib/`. The GitHub Actions workflow pins the runtime, Pandoc, Saxon, DocBook stylesheets and FOP, and runs the same fixture headlessly.
+
+The fixture checks the source-to-output semantics, real PDF text, both figure links, generated views, and rejected input for missing references and infeasible ratios. The renderer also fails on reported overflow. The current prototype covers one Markdown file and fixed-aspect SVG figure contracts. Multi-file editions, glossary and index generation, general text/container relationships, full XML schema and XSpec coverage, and visual baselines are still open. The byte sequence of a PDF can vary between builds because FOP writes a wall-clock XMP date and trailer ID. See [FOP-3367](https://issues.apache.org/jira/browse/FOP-3367).
