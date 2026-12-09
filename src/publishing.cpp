@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "publishing.hpp"
 #include "markdown_graph.hpp"
+#include "parallel_map.hpp"
 #include "process.hpp"
 #include "tools.hpp"
 
@@ -94,12 +95,30 @@ BlockPtr source_graph(const fs::path& work, MarkdownReader reader) {
         work / "assets", [](const Paths& in, const fs::path& out) {
             const auto source = path_from_utf8(in.at("assets"));
             fs::create_directory(out);
+            std::vector<std::string> names;
+            Signals arguments;
             for (const auto& item : fs::directory_iterator(source)) {
                 if (item.symlink_status().type() == fs::file_type::regular &&
                     item.path().extension() == ".svg") {
-                    fs::copy_file(item.path(), out / item.path().filename());
+                    names.push_back(utf8(item.path().filename()));
+                    arguments.emplace(names.back(), Value{utf8(item.path())});
                 }
             }
+            if (names.empty()) {
+                return;
+            }
+            std::ranges::sort(names);
+            auto copy = Block::primitive("Copy one SVG asset",
+                {text_ports({"source"}), text_ports({"asset"})}, [out](const Signals& in) {
+                    const auto path = path_from_utf8(std::get<std::string>(
+                        std::get<Value>(in.at("source"))));
+                    const auto target = out / path.filename();
+                    fs::copy_file(path, target);
+                    return Signals{{"asset", Value{utf8(target)}}};
+                });
+            auto batch = Block::map("Copy SVG assets", std::move(copy), names);
+            (void)formewright::mapped_text(batch, arguments);
+            write_file(out.parent_path() / "asset-copy.mmd", mermaid(*batch));
         });
     auto diagrams = stage("Extract Mermaid source from the AST", text_ports({"ast"}),
         "sources", work / "mermaid", [](const Paths& in, const fs::path& out) {

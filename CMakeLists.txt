@@ -32,6 +32,7 @@ configure_file(cmake/tools.hpp.in generated/tools.hpp @ONLY)
 add_executable(formewright
   src/main.cpp
   src/publishing.cpp
+  src/parallel_map.cpp
   src/markdown_graph.cpp
   src/markdown_source.cpp
   src/markdown_metadata.cpp

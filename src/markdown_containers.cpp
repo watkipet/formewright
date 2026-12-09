@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "markdown_syntax.hpp"
+#include "parallel_map.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -358,8 +359,26 @@ std::optional<ParsedBlock> table(std::span<const std::string_view> lines,
     output += "</colspecs>\n<TableHead>\n";
     append_row(output, heading, count, references);
     output += "</TableHead>\n<TableBody row-head-columns=\"0\">\n<header />\n<body>\n";
-    for (const auto& row : rows) {
-        append_row(output, row, count, references);
+    if (!rows.empty()) {
+        using namespace peachpup::runtime;
+        auto row = Block::primitive("Convert one table row",
+            {{{"index", Type::integer}}, {{"xml", Type::text}}},
+            [&rows = std::as_const(rows), &references, count](const Signals& inputs) {
+                const auto index = std::get<std::int64_t>(std::get<Value>(inputs.at("index")));
+                std::string xml;
+                append_row(xml, rows.at(static_cast<std::size_t>(index)), count, references);
+                return Signals{{"xml", Value{std::move(xml)}}};
+            });
+        std::vector<std::string> names;
+        Signals inputs;
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            names.push_back("row-" + std::to_string(i + 1));
+            inputs.emplace(names.back(), Value{static_cast<std::int64_t>(i)});
+        }
+        auto batch = Block::map("Convert Markdown table rows", std::move(row), names);
+        for (const auto& xml : mapped_text(std::move(batch), inputs)) {
+            output += xml;
+        }
     }
     output += "</body>\n</TableBody>\n<TableFoot />\n</Table>\n";
     return ParsedBlock{std::move(output), consumed};
