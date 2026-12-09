@@ -8,7 +8,7 @@ Use CMake 3.23 or newer, GNU Make, a C++20 compiler, JDK 17 or newer, and the to
 
 ```sh
 git clone https://github.com/watkipet/peachpup.runtime.git ../peachpup.runtime
-git -C ../peachpup.runtime checkout 93bff19415102dcb4ad2641eaae60405762d288b
+git -C ../peachpup.runtime checkout fab14e37ea1c50415d2cd71d0837174ab080deb4
 
 cmake -S . -B build -G "Unix Makefiles" \
   -DFORMEWRIGHT_SAXON_JAR=/path/to/saxon/saxon-he-12.10.jar \
