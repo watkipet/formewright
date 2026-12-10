@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "markdown_syntax.hpp"
+#include "markdown_graph.hpp"
 
 #include <algorithm>
+#include <set>
 #include <stdexcept>
 
 namespace formewright::markdown {
+using namespace peachpup::runtime;
 namespace {
 
 std::runtime_error metadata_error(std::string_view message, std::size_t line) {
@@ -90,15 +93,12 @@ std::string scalar(std::string_view source, std::size_t line) {
     return "<MetaInlines>" + inline_xml(value) + "</MetaInlines>";
 }
 
-std::string flow_list(std::string_view source, std::size_t line) {
+std::vector<std::string_view> flow_items(std::string_view source, std::size_t line) {
     if (!source.ends_with(']')) {
         throw metadata_error("unclosed inline metadata list", line);
     }
     source = trim(source.substr(1, source.size() - 2));
-    std::string xml = "<MetaList>";
-    if (source.empty()) {
-        return xml + "</MetaList>";
-    }
+    std::vector<std::string_view> items;
     char quote = 0;
     std::size_t start = 0;
     for (std::size_t i = 0; i < source.size(); ++i) {
@@ -114,14 +114,21 @@ std::string flow_list(std::string_view source, std::size_t line) {
         } else if (quote == '"' && c == '\\' && i + 1 < source.size()) {
             ++i;
         } else if (quote == 0 && c == ',') {
-            xml += scalar(trim(source.substr(start, i - start)), line);
+            items.push_back(trim(source.substr(start, i - start)));
             start = i + 1;
         }
     }
     if (start < source.size()) {
-        xml += scalar(trim(source.substr(start)), line);
+        items.push_back(trim(source.substr(start)));
     }
-    return xml + "</MetaList>";
+    return items;
+}
+
+BlockPtr scalar_block(std::string_view source, std::size_t line) {
+    return Block::primitive("Convert metadata scalar", {{}, {{"xml", Type::text}}},
+        [source = std::string(source), line](const Signals&) {
+            return Signals{{"xml", Value{scalar(source, line)}}};
+        });
 }
 
 } // namespace
@@ -151,8 +158,11 @@ std::pair<std::string_view, std::string_view> front_matter(std::string_view sour
     return {after.substr(0, start), after.substr(body < after.size() ? body + 1 : body)};
 }
 
-std::string metadata_xml(std::string_view source) {
-    std::map<std::string, std::string, std::less<>> entries;
+namespace {
+
+BlockPtr allocate_metadata(std::string_view source) {
+    std::vector<Child> entries;
+    std::set<std::string, std::less<>> keys;
     const auto lines = split_lines(source);
     for (std::size_t i = 0; i < lines.size();) {
         const auto line = lines[i];
@@ -169,28 +179,67 @@ std::string metadata_xml(std::string_view source) {
             throw metadata_error("empty metadata name", pos);
         }
         auto value = trim(line.substr(colon + 1));
-        std::string xml;
+        std::vector<Child> items;
+        auto add_item = [&](std::string_view item, std::size_t line_number) {
+            items.push_back({"item-" + std::to_string(items.size() + 1), scalar_block(item, line_number)});
+        };
+        BlockPtr entry;
         if (value.empty() && i < lines.size() && trim(lines[i]).starts_with("- ")) {
-            xml = "<MetaList>";
             while (i < lines.size() && trim(lines[i]).starts_with("- ")) {
-                xml += scalar(trim(trim(lines[i]).substr(2)), i);
+                add_item(trim(trim(lines[i]).substr(2)), i);
                 ++i;
             }
-            xml += "</MetaList>";
+            entry = xml_group("Convert metadata list", std::move(items), "<MetaList>", "</MetaList>");
         } else if (value.starts_with('[')) {
-            xml = flow_list(value, pos);
+            for (auto item : flow_items(value, pos)) {
+                add_item(item, pos);
+            }
+            entry = xml_group("Convert metadata list", std::move(items), "<MetaList>", "</MetaList>");
         } else {
-            xml = scalar(value, pos);
+            entry = scalar_block(value, pos);
         }
-        if (!entries.emplace(key, std::move(xml)).second) {
+        if (!keys.insert(key).second) {
             throw metadata_error("duplicate name " + key, pos);
         }
+        entries.push_back({std::move(key), std::move(entry)});
     }
-    std::string xml;
-    for (const auto& [key, value] : entries) {
-        xml += "<entry key=\"" + escape_attribute(key) + "\">" + value + "</entry>\n";
-    }
-    return xml;
+    return Block::collection("Markdown metadata fields", std::move(entries));
+}
+
+} // namespace
+
+BlockPtr metadata_block() {
+    auto allocate = Block::primitive("Scan YAML and allocate field blocks",
+        {{{"source", Type::text}}, {{"fields", Type::block}}}, [](const Signals& in) {
+            const auto& source = std::get<std::string>(std::get<Value>(in.at("source")));
+            return Signals{{"fields", Value{allocate_metadata(source)}}};
+        });
+    auto execute = Block::execute_collection("Convert metadata fields");
+    auto assemble = Block::primitive("Assemble metadata entries in key order",
+        {{{"results", Type::block}}, {{"entries", Type::text}}}, [](const Signals& in) {
+            auto results = read_values(std::get<BlockPtr>(std::get<Value>(in.at("results"))));
+            for (const auto& entry : results) {
+                if (const auto* failure = std::get_if<Failure>(&entry.signal)) {
+                    const auto* detail = failure;
+                    while (!detail->causes.empty()) {
+                        detail = &detail->causes.front();
+                    }
+                    throw std::runtime_error(detail->message);
+                }
+            }
+            std::ranges::sort(results, {}, &Element::name);
+            std::string xml;
+            for (const auto& [key, value] : results) {
+                xml += "<entry key=\"" + escape_attribute(key) + "\">" +
+                       std::get<std::string>(std::get<Value>(value)) + "</entry>\n";
+            }
+            return Signals{{"entries", Value{std::move(xml)}}};
+        });
+    return Block::composite("Read publication metadata",
+        {{{"source", Type::text}}, {{"entries", Type::text}}},
+        {{{"allocate", allocate}, {"execute", execute}, {"assemble", assemble}},
+         {{{"", "source"}, {"allocate", "source"}}, {{"allocate", "fields"}, {"execute", "graph"}},
+          {{"execute", "results"}, {"assemble", "results"}}, {{"assemble", "entries"}, {"", "entries"}}}});
 }
 
 } // namespace formewright::markdown

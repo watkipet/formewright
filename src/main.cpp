@@ -5,6 +5,7 @@
 #include <cstdlib>
 
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <iterator>
 #include <random>
@@ -92,8 +93,8 @@ BlockPtr load_graph(const EmbeddedRuntime& runtime, std::string_view graph,
 
 int print_markdown_ast(const EmbeddedRuntime& runtime, const fs::path& source, MarkdownReader reader) {
     Workspace work(fs::temp_directory_path() / "formewright-markdown-ast");
-    Runner runner(load_graph(runtime, "markdown", work.path / "pandoc.xml", reader));
-    auto result = runner.read({{"markdown", Value{path_string(source)}}});
+    auto result = runtime.evaluate(load_graph(runtime, "markdown", work.path / "pandoc.xml", reader),
+                                   {{"markdown", Value{path_string(source)}}});
     const auto& ast = result.at("ast");
     if (const auto* failure = std::get_if<Failure>(&ast)) {
         print_failure(*failure);
@@ -111,11 +112,41 @@ int print_markdown_ast(const EmbeddedRuntime& runtime, const fs::path& source, M
     std::cout << contents;
     return std::cout ? 0 : 1;
 }
+
+void print_draft(BlockPtr block, const std::string& indent = "") {
+    std::cout << block->name << '\n';
+    for (const auto& [name, signal] : read_values(std::move(block))) {
+        const auto& value = std::get<Value>(signal);
+        std::cout << indent << "  " << name << " = ";
+        if (const auto* child = std::get_if<BlockPtr>(&value)) {
+            print_draft(*child, indent + "  ");
+        } else if (const auto* text = std::get_if<std::string>(&value)) {
+            std::cout << std::quoted(*text) << '\n';
+        } else {
+            std::cout << std::get<std::int64_t>(value) << '\n';
+        }
+    }
+}
+
+int print_markdown_draft(const EmbeddedRuntime& runtime, const fs::path& source) {
+    const auto result = runtime.evaluate(load_graph(runtime, "draft", {}, MarkdownReader::peachpup),
+                                         {{"markdown", Value{path_string(source)}}});
+    const auto& draft = result.at("draft");
+    if (const auto* failure = std::get_if<Failure>(&draft)) {
+        print_failure(*failure);
+        return 1;
+    }
+    print_draft(std::get<BlockPtr>(std::get<Value>(draft)));
+    return std::cout ? 0 : 1;
+}
 } // namespace
 
 int main(int argc, char** argv) try {
     EmbeddedRuntime runtime;
     const std::string_view command = argc >= 2 ? argv[1] : "";
+    if (command == "markdown-draft" && argc == 3) {
+        return print_markdown_draft(runtime, path_from_utf8(argv[2]));
+    }
     int next = 2;
     const auto reader = read_reader_option(argc, argv, next, command == "markdown-ast"
         ? MarkdownReader::peachpup : MarkdownReader::pandoc);
@@ -132,6 +163,7 @@ int main(int argc, char** argv) try {
     if (command != "publish" || argc - next != 5) {
         std::cerr << "Usage: formewright publish [--reader=pandoc|peachpup] CONTENT.md LAYOUT.xml STYLE.xml ASSETS OUTPUT\n"
                      "       formewright markdown-ast [--reader=peachpup|pandoc] CONTENT.md\n"
+                     "       formewright markdown-draft CONTENT.md\n"
                      "       formewright --inspect|--mermaid [--reader=pandoc|peachpup] [CHILD ...]\n";
         return 2;
     }
@@ -144,11 +176,11 @@ int main(int argc, char** argv) try {
     }
 
     Workspace work(output);
-    Runner runner(load_graph(runtime, "publication", work.path, reader));
-    auto outputs = runner.read({{"markdown", Value{path_string(path_from_utf8(argv[next]))}},
-                                {"layout", Value{path_string(path_from_utf8(argv[next + 1]))}},
-                                {"style", Value{path_string(path_from_utf8(argv[next + 2]))}},
-                                {"assets", Value{path_string(path_from_utf8(argv[next + 3]))}}});
+    auto outputs = runtime.evaluate(load_graph(runtime, "publication", work.path, reader),
+        {{"markdown", Value{path_string(path_from_utf8(argv[next]))}},
+         {"layout", Value{path_string(path_from_utf8(argv[next + 1]))}},
+         {"style", Value{path_string(path_from_utf8(argv[next + 2]))}},
+         {"assets", Value{path_string(path_from_utf8(argv[next + 3]))}}});
     bool failed = false;
     for (const auto& [port, signal] : outputs) {
         if (const auto* failure = std::get_if<Failure>(&signal)) {

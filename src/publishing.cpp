@@ -7,8 +7,8 @@
 
 #include <algorithm>
 #include <fstream>
-#include <iterator>
 #include <stdexcept>
+#include <utility>
 
 namespace fs = std::filesystem;
 using namespace peachpup::runtime;
@@ -78,6 +78,64 @@ BlockPtr stage(std::string name, std::vector<Port> inputs, std::string output,
             }
             return Signals{{output, Value{utf8(product)}}};
         });
+}
+
+BlockPtr read_markdown_lines(const std::string& path) {
+    std::ifstream file(path_from_utf8(path), std::ios::binary);
+    if (!file) {
+        throw std::runtime_error("cannot open " + path);
+    }
+    Contract contract;
+    Graph graph;
+    auto allocate = [&](std::string bytes) {
+        auto name = "line-" + std::to_string(graph.children.size() + 1);
+        auto line = Block::primitive("Markdown source line", {{}, {{"bytes", Type::text}}},
+            [bytes = std::move(bytes)](const Signals&) {
+                return Signals{{"bytes", Value{bytes}}};
+            });
+        contract.outputs.push_back({name, Type::text});
+        graph.children.push_back({name, std::move(line)});
+        graph.connections.push_back({{name, "bytes"}, {"", name}});
+    };
+    std::string line;
+    for (char byte; file.get(byte);) {
+        line += byte;
+        if (byte == '\r' && file.peek() == '\n') {
+            line += static_cast<char>(file.get());
+        }
+        if (byte == '\r' || byte == '\n') {
+            allocate(std::exchange(line, {}));
+        }
+    }
+    if (file.bad() || !file.eof()) {
+        throw std::runtime_error("cannot read " + path);
+    }
+    if (!line.empty()) {
+        allocate(std::move(line));
+    }
+    return Block::composite("Markdown source lines", std::move(contract), std::move(graph));
+}
+
+BlockPtr markdown_source_block() {
+    auto allocate = Block::primitive("Read and allocate Markdown lines",
+        {{{"markdown", Type::text}}, {{"lines", Type::block}}}, [](const Signals& in) {
+            const auto& path = std::get<std::string>(std::get<Value>(in.at("markdown")));
+            return Signals{{"lines", Value{read_markdown_lines(path)}}};
+        });
+    auto assemble = Block::primitive("Assemble source bytes in line order",
+        {{{"lines", Type::block}}, {{"source", Type::text}}}, [](const Signals& in) {
+            const auto& lines = std::get<BlockPtr>(std::get<Value>(in.at("lines")));
+            std::string source;
+            for (const auto& line : formewright::collected_text(lines)) {
+                source += line;
+            }
+            return Signals{{"source", Value{std::move(source)}}};
+        });
+    return Block::composite("Read Markdown source file",
+        {{{"markdown", Type::text}}, {{"source", Type::text}, {"lines", Type::block}}},
+        {{{"allocate", allocate}, {"assemble", assemble}},
+         {{{"", "markdown"}, {"allocate", "markdown"}}, {{"allocate", "lines"}, {"assemble", "lines"}},
+          {{"allocate", "lines"}, {"", "lines"}}, {{"assemble", "source"}, {"", "source"}}}});
 }
 
 void saxon(const std::string& input, const char* stylesheet, const fs::path& output,
@@ -364,21 +422,17 @@ BlockPtr verification_graph(const fs::path& work) {
 }
 } // namespace
 
+BlockPtr markdown_draft_file_block() {
+    return Block::composite("Read the Markdown body draft",
+        {{{"markdown", Type::text}}, {{"draft", Type::block}}},
+        {{{"read", markdown_source_block()}, {"convert", formewright::markdown::ast_graph()}},
+         {{{"", "markdown"}, {"read", "markdown"}}, {{"read", "source"}, {"convert", "source"}},
+          {{"convert", "draft"}, {"", "draft"}}}});
+}
+
 BlockPtr markdown_file_block(const fs::path& output, MarkdownReader reader) {
     const Contract contract{text_ports({"markdown"}), text_ports({"ast"})};
-    auto read = Block::primitive("Read Markdown source file",
-        {text_ports({"markdown"}), text_ports({"source"})}, [](const Signals& in) {
-            const auto& path = std::get<std::string>(std::get<Value>(in.at("markdown")));
-            std::ifstream file(path_from_utf8(path), std::ios::binary);
-            if (!file) {
-                throw std::runtime_error("cannot open " + path);
-            }
-            std::string source{std::istreambuf_iterator<char>(file), {}};
-            if (file.bad()) {
-                throw std::runtime_error("cannot read " + path);
-            }
-            return Signals{{"source", Value{std::move(source)}}};
-        });
+    auto read = markdown_source_block();
     auto write = stage("Write the XML AST file", text_ports({"xml"}), "ast", output,
         [](const Paths& in, const fs::path& out) { write_file(out, in.at("xml")); });
     auto logical = Block::composite("Read Markdown into a Pandoc XML AST", contract,

@@ -8,7 +8,7 @@ Use CMake 3.23 or newer, GNU Make, a C++20 compiler, JDK 17 or newer, and the to
 
 ```sh
 git clone https://github.com/watkipet/peachpup.runtime.git ../peachpup.runtime
-git -C ../peachpup.runtime checkout fab14e37ea1c50415d2cd71d0837174ab080deb4
+git -C ../peachpup.runtime checkout 05778a9fb0892c25c6af5a14387eaf81b229b396
 
 cmake -S . -B build -G "Unix Makefiles" \
   -DFORMEWRIGHT_SAXON_JAR=/path/to/saxon/saxon-he-12.10.jar \
@@ -31,11 +31,11 @@ build/formewright publish tests/fixture/content.md tests/fixture/layout.xml \
 
 The executable embeds `PeachPup::Runtime` and loads `formewright_blocks` as a project library. Keep the generated library beside the executable when copying a build. To use a library at a different location, set `FORMEWRIGHT_BLOCK_LIBRARY` to its path. The executable and library use the same PeachPup headers and C++ toolchain.
 
-The module exposes publication blocks through `formewright.publication.peachpup` and `formewright.publication.pandoc`, and the reader blocks through `formewright.markdown.peachpup` and `formewright.markdown.pandoc`. All four currently declare implementation version 1 and take a UTF-8 path for their staging or output configuration. Publishing, AST generation, inspection and Mermaid export use the loaded definitions. The standalone simulated OS and graph codec are optional runtime targets.
+The module exposes publication blocks through `formewright.publication.peachpup` and `formewright.publication.pandoc`, and the reader blocks through `formewright.markdown.peachpup` and `formewright.markdown.pandoc`. These four currently declare implementation version 1 and take a UTF-8 path for their staging or output configuration. Publishing, AST generation, inspection and Mermaid export use the loaded definitions. The standalone simulated OS and graph codec are optional runtime targets.
 
 ## Markdown readers
 
-Publishing defaults to the Pandoc Markdown reader. Use `publish --reader=peachpup` to select the in-process reader. Both implementations use the same file input and Pandoc XML AST output, and both expose the same generated drill-down. The PeachPup graph reads the source, validates and normalizes UTF-8, splits front matter and body, converts both to XML AST fragments, then assembles and writes the document. Its leaves are C++. The Pandoc implementation uses the runtime's kernel substitution. Pandoc also supplies the later HTML and DocBook writers in both pipelines.
+Publishing defaults to the Pandoc Markdown reader. Use `publish --reader=peachpup` to select the in-process reader. Both implementations use the same file input and Pandoc XML AST output, and both expose the same generated drill-down. The PeachPup reader allocates one child block as each source line is read. The ordered collection retains the original bytes, including line endings. The parser reassembles the source after the read, validates UTF-8, normalizes line endings, and splits front matter and body before converting both to XML AST fragments. See the read and assembly stages with `formewright --inspect --reader=peachpup prepare parse read`. Its leaves are C++. The Pandoc implementation uses the runtime's kernel substitution. Pandoc also supplies the later HTML and DocBook writers in both pipelines.
 
 ```sh
 build/formewright markdown-ast tests/fixture/content.md > build/peachpup.xml
@@ -48,11 +48,22 @@ The PeachPup reader covers the publication dialect in the fixtures. It handles s
 
 The differential test decodes each reader's XML with Pandoc 3.10 and compares the resulting ASTs. It also checks the native XML structure, selected parse failures and identical graph views. The publication fixture runs separately with each reader. The native implementation follows the published XML vocabulary. [Pandoc XML format](https://github.com/jgm/pandoc/blob/4377782a9fa61321e8a6ba87dbb75073e01bf3e7/doc/xml.md)
 
+## Inspect the non-XML draft
+
+```sh
+build/formewright markdown-draft tests/fixture/content.md
+build/formewright --inspect --reader=peachpup prepare parse convert body
+```
+
+The native body reader classifies reference definitions first. Draft construction and reference indexing can then run independently. The draft is an ordinary PeachPup block with children for headings, paragraphs, lists, code, quotes, and tables. It exposes raw Markdown in named inline fields and table cell slots. The XML stage reads immutable draft fields directly, takes the completed reference index, interprets inline slots, and assigns heading IDs in source order. The `markdown-draft` command reads the draft output directly, before XML rendering. Front matter follows its own conversion path.
+
 ## Agent-created block collections
 
-The asset discovery block emits a block with one named child per SVG path. A deterministic agent creates one copy block per path and emits a collection block containing those copy blocks as named children. The execution block receives that collection directly and runs its members with up to four workers. Use `formewright --inspect prepare stage-assets batch` to see those stages. The publication includes the realized `asset-copy.mmd` graph when there are assets to copy.
+The asset discovery block emits a block with one named child per SVG path. A deterministic agent creates one copy block per path and emits a collection block containing those copy blocks as named children. The execution block submits that collection to PeachPup, which chooses how to schedule its members. Use `formewright --inspect prepare stage-assets batch` to see those stages. The publication includes the realized `asset-copy.mmd` graph when there are assets to copy.
 
-The native Markdown reader uses the same collection-building agent and executor for the body rows of each pipe table. Row blocks share access to the parsed input and reference definitions as read-only data. The result block exposes the XML rows in source order.
+The native Markdown reader allocates a composite for each pipe-table row, including the header. Each row contains a block per cell and an assembler that joins cell XML in column order. Rows and cells share PeachPup’s scheduler. The blocks read the classified table input and reference definitions, and the result block exposes XML rows in source order.
+
+Front matter has a separate scan, execution, and assembly graph. The scan allocates one block per field and one child per item in each flat list. Workers convert these independent values, then assembly emits entries in key order and list items in source order. Use `formewright --inspect --reader=peachpup prepare parse convert metadata` to inspect the stages.
 
 ## Publication inputs
 
