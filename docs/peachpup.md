@@ -8,7 +8,7 @@ Use CMake 3.23 or newer, GNU Make, a C++20 compiler, JDK 17 or newer, and the to
 
 ```sh
 git clone https://github.com/watkipet/peachpup.runtime.git ../peachpup.runtime
-git -C ../peachpup.runtime checkout 05778a9fb0892c25c6af5a14387eaf81b229b396
+git -C ../peachpup.runtime checkout 8c7f8783dc31d2fa541c714a5da00f43dda76840
 
 cmake -S . -B build -G "Unix Makefiles" \
   -DFORMEWRIGHT_SAXON_JAR=/path/to/saxon/saxon-he-12.10.jar \
@@ -25,13 +25,15 @@ build/formewright publish tests/fixture/content.md tests/fixture/layout.xml \
   tests/fixture/style.xml tests/fixture/assets build/example
 ```
 
-`publish` expects an existing parent directory and a new output directory. Open `index.html` for HTML and `direct.pdf` or `docbook.pdf` for print. The same directory contains the Pandoc AST, extracted Mermaid sources, normalized publication XML, DocBook, both XSL-FO files and the parity report. Inspect and Mermaid-export accept paths of child names to show just the selected subtree. The executable that publishes the document generates these views from its block definitions.
+`publish` expects an existing parent directory and a new output directory. Open `index.html` for HTML and `direct.pdf` or `docbook.pdf` for print. The same directory contains the Pandoc AST, extracted Mermaid sources, normalized publication XML, DocBook, both XSL-FO files and the parity report. Inspect and Mermaid-export accept paths of child names to show just the selected subtree. Formewright generates these views from the saved graph.
 
-## Load the publishing blocks
+## Load and edit the application graph
 
-The executable embeds `PeachPup::Runtime` and loads `formewright_blocks` as a project library. Keep the generated library beside the executable when copying a build. To use a library at a different location, set `FORMEWRIGHT_BLOCK_LIBRARY` to its path. The executable and library use the same PeachPup headers and C++ toolchain.
+[The PeachPup text graph](../graphs/application.ppgraph) is the source for Formewright’s fixed wiring, including publication, Markdown AST output, and draft inspection. The executable loads the text codec, deserializes the graph, resolves each native binding, then requests the outputs for the selected command. The graph names block instances and records their typed ports and connections. The C++ project library supplies the native operations named in its binding records.
 
-The module exposes publication blocks through `formewright.publication.peachpup` and `formewright.publication.pandoc`, and the reader blocks through `formewright.markdown.peachpup` and `formewright.markdown.pandoc`. These four currently declare implementation version 1 and take a UTF-8 path for their staging or output configuration. Publishing, AST generation, inspection and Mermaid export use the loaded definitions. The standalone simulated OS and graph codec are optional runtime targets.
+Keep `application.ppgraph`, the `peachpup_graph_text` codec module, and the `formewright_blocks` project module beside the executable. CMake places them there. Set `FORMEWRIGHT_GRAPH` to the path of a graph you want to try without rebuilding, or `FORMEWRIGHT_BLOCK_LIBRARY` to select a different location for the project module. Inspection and Mermaid export use the saved graph and codec. The project library is loaded for execution.
+
+The Pandoc binding is an alternate kernel on the saved Markdown composite. Both readers share its layout. The in-process reader evaluates the composite’s saved children. Formewright supplies the staging directory at startup, so the saved graph is reusable across publications.
 
 ## Markdown readers
 

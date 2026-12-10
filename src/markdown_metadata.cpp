@@ -208,38 +208,37 @@ BlockPtr allocate_metadata(std::string_view source) {
 
 } // namespace
 
-BlockPtr metadata_block() {
-    auto allocate = Block::primitive("Scan YAML and allocate field blocks",
-        {{{"source", Type::text}}, {{"fields", Type::block}}}, [](const Signals& in) {
-            const auto& source = std::get<std::string>(std::get<Value>(in.at("source")));
-            return Signals{{"fields", Value{allocate_metadata(source)}}};
-        });
-    auto execute = Block::execute_collection("Convert metadata fields");
-    auto assemble = Block::primitive("Assemble metadata entries in key order",
-        {{{"results", Type::block}}, {{"entries", Type::text}}}, [](const Signals& in) {
-            auto results = read_values(std::get<BlockPtr>(std::get<Value>(in.at("results"))));
-            for (const auto& entry : results) {
-                if (const auto* failure = std::get_if<Failure>(&entry.signal)) {
-                    const auto* detail = failure;
-                    while (!detail->causes.empty()) {
-                        detail = &detail->causes.front();
+BlockPtr metadata_node(std::string_view key) {
+    if (key == "markdown.metadata.allocate") {
+        return Block::primitive("Scan YAML and allocate field blocks",
+            {{{"source", Type::text}}, {{"fields", Type::block}}}, [](const Signals& in) {
+                const auto& source = std::get<std::string>(std::get<Value>(in.at("source")));
+                return Signals{{"fields", Value{allocate_metadata(source)}}};
+            });
+    }
+    if (key == "markdown.metadata.assemble") {
+        return Block::primitive("Assemble metadata entries in key order",
+            {{{"results", Type::block}}, {{"entries", Type::text}}}, [](const Signals& in) {
+                auto results = read_values(std::get<BlockPtr>(std::get<Value>(in.at("results"))));
+                for (const auto& entry : results) {
+                    if (const auto* failure = std::get_if<Failure>(&entry.signal)) {
+                        const auto* detail = failure;
+                        while (!detail->causes.empty()) {
+                            detail = &detail->causes.front();
+                        }
+                        throw std::runtime_error(detail->message);
                     }
-                    throw std::runtime_error(detail->message);
                 }
-            }
-            std::ranges::sort(results, {}, &Element::name);
-            std::string xml;
-            for (const auto& [key, value] : results) {
-                xml += "<entry key=\"" + escape_attribute(key) + "\">" +
-                       std::get<std::string>(std::get<Value>(value)) + "</entry>\n";
-            }
-            return Signals{{"entries", Value{std::move(xml)}}};
-        });
-    return Block::composite("Read publication metadata",
-        {{{"source", Type::text}}, {{"entries", Type::text}}},
-        {{{"allocate", allocate}, {"execute", execute}, {"assemble", assemble}},
-         {{{"", "source"}, {"allocate", "source"}}, {{"allocate", "fields"}, {"execute", "graph"}},
-          {{"execute", "results"}, {"assemble", "results"}}, {{"assemble", "entries"}, {"", "entries"}}}});
+                std::ranges::sort(results, {}, &Element::name);
+                std::string xml;
+                for (const auto& [key, value] : results) {
+                    xml += "<entry key=\"" + escape_attribute(key) + "\">" +
+                           std::get<std::string>(std::get<Value>(value)) + "</entry>\n";
+                }
+                return Signals{{"entries", Value{std::move(xml)}}};
+            });
+    }
+    return {};
 }
 
 } // namespace formewright::markdown

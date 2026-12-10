@@ -58,38 +58,37 @@ BlockPtr xml_group(std::string name, std::vector<Child> fragments,
     return Block::composite(std::move(name), {{}, {{"xml", Type::text}}}, std::move(graph));
 }
 
-BlockPtr ast_graph() {
-    const auto normalize = text_transform("Validate UTF-8 and normalize line endings",
-        "source", "normalized", normalize_source);
-    const auto split = Block::primitive("Split YAML front matter from Markdown",
-        {{{"source", Type::text}}, {{"metadata", Type::text}, {"body", Type::text}}},
-        [](const Signals& in) {
-            auto [metadata, body] = front_matter(text(in, "source"));
-            return Signals{{"metadata", Value{std::string(metadata)}},
-                           {"body", Value{std::string(body)}}};
-        });
-    const auto metadata = metadata_block();
-    const auto body = body_block();
-    const auto assemble = Block::primitive("Assemble the Pandoc XML document",
-        {{{"entries", Type::text}, {"blocks", Type::text}}, {{"xml", Type::text}}},
-        [](const Signals& in) {
-            auto xml = "<?xml version='1.0' encoding='UTF-8'?>\n"
-                       "<Pandoc api-version=\"1,23,1,2\">\n<meta>\n" + text(in, "entries") +
-                       "</meta>\n<blocks>\n" + text(in, "blocks") + "</blocks>\n</Pandoc>\n";
-            return Signals{{"xml", Value{std::move(xml)}}};
-        });
-    return Block::composite("Markdown to Pandoc XML AST",
-        {{{"source", Type::text}}, {{"xml", Type::text}, {"draft", Type::block}}},
-        {{{"normalize", normalize}, {"front-matter", split}, {"metadata", metadata},
-          {"body", body}, {"assemble", assemble}},
-         {{{"", "source"}, {"normalize", "source"}},
-          {{"normalize", "normalized"}, {"front-matter", "source"}},
-          {{"front-matter", "metadata"}, {"metadata", "source"}},
-          {{"front-matter", "body"}, {"body", "source"}},
-          {{"metadata", "entries"}, {"assemble", "entries"}},
-          {{"body", "blocks"}, {"assemble", "blocks"}},
-          {{"body", "draft"}, {"", "draft"}},
-          {{"assemble", "xml"}, {"", "xml"}}}});
+BlockPtr markdown_node(std::string_view key) {
+    if (key.starts_with("markdown.metadata.")) {
+        return metadata_node(key);
+    }
+    if (key.starts_with("markdown.body.")) {
+        return body_node(key);
+    }
+    if (key == "markdown.normalize") {
+        return text_transform("Validate UTF-8 and normalize line endings",
+            "source", "normalized", normalize_source);
+    }
+    if (key == "markdown.split") {
+        return Block::primitive("Split YAML front matter from Markdown",
+            {{{"source", Type::text}}, {{"metadata", Type::text}, {"body", Type::text}}},
+            [](const Signals& in) {
+                auto [metadata, body] = front_matter(text(in, "source"));
+                return Signals{{"metadata", Value{std::string(metadata)}},
+                               {"body", Value{std::string(body)}}};
+            });
+    }
+    if (key == "markdown.assemble") {
+        return Block::primitive("Assemble the Pandoc XML document",
+            {{{"entries", Type::text}, {"blocks", Type::text}}, {{"xml", Type::text}}},
+            [](const Signals& in) {
+                auto xml = "<?xml version='1.0' encoding='UTF-8'?>\n"
+                           "<Pandoc api-version=\"1,23,1,2\">\n<meta>\n" + text(in, "entries") +
+                           "</meta>\n<blocks>\n" + text(in, "blocks") + "</blocks>\n</Pandoc>\n";
+                return Signals{{"xml", Value{std::move(xml)}}};
+            });
+    }
+    return {};
 }
 
 } // namespace formewright::markdown

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 cmake_minimum_required(VERSION 3.23)
 
-foreach(argument IN ITEMS BINARY PANDOC FIXTURE OUTPUT)
+foreach(argument IN ITEMS BINARY PANDOC GRAPH FIXTURE OUTPUT)
   if(NOT DEFINED ${argument} OR "${${argument}}" STREQUAL "")
     message(FATAL_ERROR "Pass -D${argument}=...")
   endif()
@@ -69,6 +69,28 @@ function(expect_failure name source)
 endfunction()
 
 compare_with_pandoc(publication "${FIXTURE}/content.md")
+file(READ "${GRAPH}" graph_text)
+string(REPLACE "\"Formewright publication\"" "\"Edited publication name\"" renamed_graph "${graph_text}")
+file(WRITE "${work}/edited.ppgraph" "${renamed_graph}")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E env
+    "FORMEWRIGHT_GRAPH=${work}/edited.ppgraph" "FORMEWRIGHT_BLOCK_LIBRARY=${work}/missing-library"
+    "${BINARY}" --inspect
+  RESULT_VARIABLE inspect_status OUTPUT_VARIABLE saved_view ERROR_VARIABLE diagnostic)
+if(NOT inspect_status STREQUAL "0")
+  message(FATAL_ERROR "Inspecting the saved graph should work without the project library: ${diagnostic}")
+endif()
+assert_contains("${saved_view}" "Edited publication name" "Inspection reads the graph file")
+
+string(REPLACE "formewright.markdown.write" "formewright.missing-test-node" unbound_graph "${graph_text}")
+file(WRITE "${work}/unbound.ppgraph" "${unbound_graph}")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E env "FORMEWRIGHT_GRAPH=${work}/unbound.ppgraph"
+    "${BINARY}" markdown-ast --reader=peachpup "${FIXTURE}/content.md"
+  RESULT_VARIABLE run_status OUTPUT_VARIABLE unbound_xml ERROR_VARIABLE diagnostic)
+if(NOT run_status STREQUAL "1" OR NOT unbound_xml STREQUAL "")
+  message(FATAL_ERROR "The restored graph must fail before execution when a native binding is unknown")
+endif()
+assert_contains("${diagnostic}" "formewright.missing-test-node" "Execution resolves the graph file's bindings")
+
 file(READ "${work}/publication.native.xml" publication)
 foreach(expected IN ITEMS "<Pandoc api-version=" "<MetaInlines>Publishing example</MetaInlines>"
     "<Figure" "<CodeBlock" "<TableHead>" "AlignRight")

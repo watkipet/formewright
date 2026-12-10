@@ -488,35 +488,36 @@ BlockPtr reference_index(BlockPtr definitions) {
 
 } // namespace
 
-BlockPtr body_block() {
-    auto classify = Block::primitive("Classify reference definitions",
-        {{{"source", Type::text}}, {{"definitions", Type::block}}}, [](const Signals& in) {
-            return Signals{{"definitions", Value{reference_definitions(field<std::string>(in, "source"))}}};
-        });
-    auto draft = Block::primitive("Build Markdown draft with inline slots",
-        {{{"source", Type::text}, {"definitions", Type::block}}, {{"draft", Type::block}}}, [](const Signals& in) {
-            const auto& source = field<std::string>(in, "source");
-            const auto& definitions = field<BlockPtr>(in, "definitions");
-            return Signals{{"draft", Value{BodyDraft(source, definitions).parse(source)}}};
-        });
-    auto index = Block::primitive("Index reference targets",
-        {{{"definitions", Type::block}}, {{"references", Type::block}}}, [](const Signals& in) {
-            return Signals{{"references", Value{reference_index(field<BlockPtr>(in, "definitions"))}}};
-        });
-    auto render = Block::primitive("Resolve inline slots and emit XML",
-        {{{"draft", Type::block}, {"references", Type::block}}, {{"blocks", Type::text}}},
-        [](const Signals& in, const ExecutionContext& execution) {
-            return Signals{{"blocks", Value{BodyXml(field<BlockPtr>(in, "references"), execution)
-                .render(field<BlockPtr>(in, "draft"))}}};
-        });
-    return Block::composite("Read Markdown blocks and inlines",
-        {{{"source", Type::text}}, {{"blocks", Type::text}, {"draft", Type::block}}},
-        {{{"classify", classify}, {"draft", draft}, {"index", index}, {"render", render}},
-         {{{"", "source"}, {"classify", "source"}}, {{"", "source"}, {"draft", "source"}},
-          {{"classify", "definitions"}, {"draft", "definitions"}},
-          {{"classify", "definitions"}, {"index", "definitions"}},
-          {{"draft", "draft"}, {"", "draft"}}, {{"draft", "draft"}, {"render", "draft"}},
-          {{"index", "references"}, {"render", "references"}}, {{"render", "blocks"}, {"", "blocks"}}}});
+BlockPtr body_node(std::string_view key) {
+    if (key == "markdown.body.classify") {
+        return Block::primitive("Classify reference definitions",
+            {{{"source", Type::text}}, {{"definitions", Type::block}}}, [](const Signals& in) {
+                return Signals{{"definitions", Value{reference_definitions(field<std::string>(in, "source"))}}};
+            });
+    }
+    if (key == "markdown.body.draft") {
+        return Block::primitive("Build Markdown draft with inline slots",
+            {{{"source", Type::text}, {"definitions", Type::block}}, {{"draft", Type::block}}}, [](const Signals& in) {
+                const auto& source = field<std::string>(in, "source");
+                const auto& definitions = field<BlockPtr>(in, "definitions");
+                return Signals{{"draft", Value{BodyDraft(source, definitions).parse(source)}}};
+            });
+    }
+    if (key == "markdown.body.index") {
+        return Block::primitive("Index reference targets",
+            {{{"definitions", Type::block}}, {{"references", Type::block}}}, [](const Signals& in) {
+                return Signals{{"references", Value{reference_index(field<BlockPtr>(in, "definitions"))}}};
+            });
+    }
+    if (key == "markdown.body.render") {
+        return Block::primitive("Resolve inline slots and emit XML",
+            {{{"draft", Type::block}, {"references", Type::block}}, {{"blocks", Type::text}}},
+            [](const Signals& in, const ExecutionContext& execution) {
+                return Signals{{"blocks", Value{BodyXml(field<BlockPtr>(in, "references"), execution)
+                    .render(field<BlockPtr>(in, "draft"))}}};
+            });
+    }
+    return {};
 }
 
 } // namespace formewright::markdown

@@ -5,7 +5,11 @@ include(CTest)
 set(PEACHPUP_RUNTIME_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/../peachpup.runtime"
     CACHE PATH "Checkout of watkipet/peachpup.runtime")
 if(NOT TARGET PeachPup::Runtime)
+  set(PEACHPUP_BUILD_TEXT_CODEC ON)
   add_subdirectory("${PEACHPUP_RUNTIME_SOURCE}" peachpup-runtime EXCLUDE_FROM_ALL)
+endif()
+if(NOT TARGET peachpup_graph_text)
+  message(FATAL_ERROR "Formewright requires the optional PeachPup graph text codec target")
 endif()
 
 find_program(FORMEWRIGHT_PANDOC pandoc REQUIRED)
@@ -50,8 +54,18 @@ set_target_properties(formewright_blocks PROPERTIES PREFIX "" CXX_VISIBILITY_PRE
 
 add_executable(formewright src/main.cpp)
 target_link_libraries(formewright PRIVATE PeachPup::Runtime)
-target_compile_definitions(formewright PRIVATE FORMEWRIGHT_BLOCK_LIBRARY_FILENAME="$<TARGET_FILE_NAME:formewright_blocks>")
-add_dependencies(formewright formewright_blocks)
+target_compile_definitions(formewright PRIVATE
+  FORMEWRIGHT_BLOCK_LIBRARY_FILENAME="$<TARGET_FILE_NAME:formewright_blocks>"
+  FORMEWRIGHT_GRAPH_CODEC_FILENAME="$<TARGET_FILE_NAME:peachpup_graph_text>")
+add_custom_target(formewright_graph_assets
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:formewright>"
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+    "${CMAKE_CURRENT_SOURCE_DIR}/graphs/application.ppgraph" "$<TARGET_FILE_DIR:formewright>"
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+    "$<TARGET_FILE:peachpup_graph_text>" "$<TARGET_FILE_DIR:formewright>"
+  DEPENDS peachpup_graph_text
+  VERBATIM)
+add_dependencies(formewright formewright_blocks formewright_graph_assets)
 if(BUILD_TESTING)
   add_test(NAME formewright.publish
     COMMAND "${CMAKE_COMMAND}" "-DBINARY=$<TARGET_FILE:formewright>"
@@ -66,6 +80,7 @@ if(BUILD_TESTING)
   add_test(NAME formewright.markdown-ast
     COMMAND "${CMAKE_COMMAND}" "-DBINARY=$<TARGET_FILE:formewright>"
       "-DPANDOC=${FORMEWRIGHT_PANDOC}"
+      "-DGRAPH=$<TARGET_FILE_DIR:formewright>/application.ppgraph"
       "-DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixture"
       "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/markdown ast test"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/markdown_ast.cmake")

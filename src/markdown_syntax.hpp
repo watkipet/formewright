@@ -64,7 +64,6 @@ std::optional<ParsedBlock> list(std::span<const std::string_view> lines,
 
 std::string normalize_source(std::string_view text);
 std::pair<std::string_view, std::string_view> front_matter(std::string_view source);
-peachpup::runtime::BlockPtr body_block();
 
 // Draft records and their ordered children travel through ordinary block ports.
 using DraftFields = std::vector<peachpup::runtime::Element>;
