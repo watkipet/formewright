@@ -139,6 +139,20 @@ string(ASCII 239 187 191 utf8_bom)
 file(WRITE "${work}/crlf.md" "${utf8_bom}# A heading\r\n\r\nCafé and its résumé.\r\n")
 compare_with_pandoc(crlf "${work}/crlf.md")
 
+file(WRITE "${work}/mixed-endings.md" "# Heading\r\n\rA [forward link][id].\n\r\n[id]: https://example.org/link")
+file(WRITE "${work}/normalized-endings.md" "# Heading\n\nA [forward link][id].\n\n[id]: https://example.org/link")
+run_reader(peachpup "${work}/mixed-endings.md" "${work}/mixed-endings.xml")
+run_reader(peachpup "${work}/normalized-endings.md" "${work}/normalized-endings.xml")
+file(READ "${work}/mixed-endings.xml" mixed_xml)
+file(READ "${work}/normalized-endings.xml" normalized_xml)
+if(NOT mixed_xml STREQUAL normalized_xml)
+  message(FATAL_ERROR "Allocated source lines changed the mixed-ending XML")
+endif()
+compare_with_pandoc(line_reference "${work}/normalized-endings.md")
+
+file(WRITE "${work}/empty.md" "")
+compare_with_pandoc(empty_source "${work}/empty.md")
+
 file(WRITE "${work}/composition.md" [=[
 ---
 "title": Markdown composition
@@ -177,6 +191,53 @@ A [forward link][target].
 ]=])
 compare_with_pandoc(composition "${work}/composition.md")
 
+file(WRITE "${work}/allocated-fragments.md" [=[
+---
+topics: ["one, two", '*third*']
+author:
+  - Grace
+  - Ada
+empty: []
+title: Fragment ordering
+---
+
+| *Header* | [Link][example] | `Code` |
+| -------- | :-------------: | -----: |
+| First    |                 | **33** |
+| Second   | [Value][example] |
+
+| Header only | No rows |
+| ----------- | ------- |
+
+[example]: https://example.org/url
+]=])
+compare_with_pandoc(allocated_fragments "${work}/allocated-fragments.md")
+
+execute_process(COMMAND "${BINARY}" markdown-draft "${work}/allocated-fragments.md"
+  RESULT_VARIABLE draft_status OUTPUT_VARIABLE draft ERROR_VARIABLE draft_error)
+if(NOT draft_status STREQUAL "0")
+  message(FATAL_ERROR "Markdown draft failed: ${draft_error}")
+endif()
+assert_contains("${draft}" "Markdown body draft" "Structured draft")
+assert_contains("${draft}" "Table row inline slots" "Draft table structure")
+assert_contains("${draft}" "cell-2 = \"[Link][example]\"" "Unresolved draft link")
+string(FIND "${draft}" "<?xml" xml_in_draft)
+if(NOT xml_in_draft EQUAL -1)
+  message(FATAL_ERROR "Draft output contains an XML document")
+endif()
+
+file(WRITE "${work}/draft-only.md" "# Heading {level=2}\n")
+execute_process(COMMAND "${BINARY}" markdown-draft "${work}/draft-only.md"
+  RESULT_VARIABLE draft_status OUTPUT_VARIABLE draft ERROR_VARIABLE draft_error)
+if(NOT draft_status STREQUAL "0")
+  message(FATAL_ERROR "Reading the draft ran XML validation: ${draft_error}")
+endif()
+assert_contains("${draft}" "attributes = \"{level=2}\"" "Deferred attributes")
+expect_failure("Reserved XML heading attribute" "${work}/draft-only.md")
+
+file(WRITE "${work}/invalid-metadata-item.md" "---\ntitle: Example\nauthor: [Ada, {name: Grace}]\n---\n")
+expect_failure("Invalid allocated metadata item" "${work}/invalid-metadata-item.md")
+
 file(WRITE "${work}/unclosed-metadata.md" "---\ntitle: Missing closing delimiter\n")
 expect_failure("Unclosed front matter" "${work}/unclosed-metadata.md")
 string(ASCII 195 40 invalid_utf8)
@@ -199,7 +260,11 @@ foreach(view IN ITEMS inspect mermaid)
   endif()
   if(view STREQUAL "inspect")
     foreach(expected IN ITEMS "read [" "convert [" "write [" "normalize ["
-        "front-matter [" "metadata [" "body [" "assemble [")
+        "front-matter [" "metadata [" "body [" "assemble ["
+        "allocate.fields -> execute.graph" "execute.results -> assemble.results"
+        "allocate.lines -> assemble.lines" "allocate.lines -> output.lines"
+        "classify.definitions -> draft.definitions" "classify.definitions -> index.definitions"
+        "draft.draft -> render.draft" "index.references -> render.references")
       assert_contains("${peachpup_graph}" "${expected}" "Markdown block drill-down")
     endforeach()
   endif()

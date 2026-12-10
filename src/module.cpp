@@ -2,7 +2,7 @@
 #include "publishing.hpp"
 #include <peachpup/extensions.hpp>
 
-extern "C" PEACHPUP_EXPORT void peachpup_native_cpp_v1(
+extern "C" PEACHPUP_EXPORT void peachpup_native_cpp_v3(
     const peachpup::runtime::NativeBinding* binding, peachpup::runtime::BlockPtr* block) {
     if (binding->version != 1) {
         return;
@@ -17,5 +17,7 @@ extern "C" PEACHPUP_EXPORT void peachpup_native_cpp_v1(
         *block = markdown_file_block(path, MarkdownReader::peachpup);
     } else if (binding->key == "formewright.markdown.pandoc") {
         *block = markdown_file_block(path, MarkdownReader::pandoc);
+    } else if (binding->key == "formewright.draft.peachpup") {
+        *block = markdown_draft_file_block();
     }
 }

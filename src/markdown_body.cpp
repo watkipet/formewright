@@ -6,6 +6,7 @@
 #include <stdexcept>
 
 namespace formewright::markdown {
+using namespace peachpup::runtime;
 namespace {
 
 std::string_view block_line(std::string_view line) {
@@ -50,28 +51,21 @@ std::string code_xml(std::string_view text, const Attributes& attrs = {}) {
 }
 
 ParsedBlock fenced_code(std::span<const std::string_view> lines, const Fence& open) {
-    Attributes attrs;
     auto info = open.info;
     std::string_view language;
     if (!info.empty() && !info.starts_with('{')) {
         language = info.substr(0, info.find_first_of(" \t"));
         info = trim(info.substr(language.size()));
     }
-    if (info.starts_with('{')) {
-        auto parsed = parse_attributes(info);
-        if (!parsed) {
-            throw std::runtime_error("invalid fenced code block attributes");
-        }
-        attrs = std::move(*parsed);
-    }
-    if (!language.empty()) {
-        attrs.classes.insert(attrs.classes.begin(), std::string(language));
+    if (info.starts_with('{') && !parse_attributes(info)) {
+        throw std::runtime_error("invalid fenced code block attributes");
     }
 
     std::string code;
     for (std::size_t i = 1; i < lines.size(); ++i) {
         if (closes(open, lines[i])) {
-            return {code_xml(code, attrs), i + 1};
+            return {Block::values("Code block", {{"text", Value{std::move(code)}},
+                {"language", Value{std::string(language)}}, {"attributes", Value{std::string(info)}}}), i + 1};
         }
         if (i > 1) {
             code += '\n';
@@ -110,10 +104,11 @@ ParsedBlock indented_code(std::span<const std::string_view> lines) {
             break;
         }
     }
-    return {code_xml(code), i};
+    return {Block::values("Code block", {{"text", Value{std::move(code)}},
+        {"language", Value{std::string{}}}, {"attributes", Value{std::string{}}}}), i};
 }
 
-std::optional<ParsedBlock> figure(std::string_view paragraph, const References& refs) {
+std::optional<std::string> figure(std::string_view paragraph, const References& refs) {
     auto found = image(trim(paragraph), refs);
     if (!found || trim(found->label).empty()) {
         return std::nullopt;
@@ -129,7 +124,7 @@ std::optional<ParsedBlock> figure(std::string_view paragraph, const References& 
         xml += " title=\"" + escape_attribute(data.title) + '"';
     }
     xml += '>' + label + "</Image></Plain>\n</Figure>\n";
-    return ParsedBlock{std::move(xml), 0};
+    return xml;
 }
 
 bool horizontal_rule(std::string_view source) {
@@ -216,7 +211,7 @@ std::optional<Heading> atx_heading(std::string_view source) {
 
 struct Reference {
     std::string key;
-    LinkTarget target;
+    std::string_view target;
 };
 
 std::optional<Reference> reference_definition(std::string_view source) {
@@ -232,74 +227,86 @@ std::optional<Reference> reference_definition(std::string_view source) {
     if (key.empty() || key.find_first_of("[]") != std::string::npos) {
         return std::nullopt;
     }
-    if (auto target = link_target(trim(line.substr(colon + 2)));
-        target && !target->source.empty()) {
-        return Reference{key, std::move(*target)};
+    const auto raw = trim(line.substr(colon + 2));
+    if (auto target = link_target(raw); target && !target->source.empty()) {
+        return Reference{key, raw};
     }
     return std::nullopt;
 }
 
-class Body {
-public:
-    explicit Body(std::string_view text) {
-        std::optional<Fence> open;
-        bool boundary = true;
-        for (auto line : split_lines(text)) {
-            if (open) {
-                if (closes(*open, line)) {
-                    open.reset();
-                    boundary = true;
-                }
-                continue;
-            }
-            if (trim(line).empty()) {
+BlockPtr reference_definitions(std::string_view text) {
+    std::vector<BlockPtr> definitions;
+    std::optional<Fence> open;
+    bool boundary = true;
+    for (auto line : split_lines(text)) {
+        if (open) {
+            if (closes(*open, line)) {
+                open.reset();
                 boundary = true;
-            } else if (boundary) {
-                if (auto opening = fence(line)) {
-                    open = opening;
-                } else if (auto def = reference_definition(line)) {
-                    refs_.insert_or_assign(std::move(def->key), std::move(def->target));
-                    definitions_.insert(line.data());
-                } else {
-                    boundary = atx_heading(line).has_value();
-                }
+            }
+            continue;
+        }
+        if (trim(line).empty()) {
+            boundary = true;
+        } else if (boundary) {
+            if (auto opening = fence(line)) {
+                open = opening;
+            } else if (auto def = reference_definition(line)) {
+                definitions.push_back(Block::values("Reference definition", {
+                    {"offset", Value{static_cast<std::int64_t>(line.data() - text.data())}},
+                    {"key", Value{std::move(def->key)}},
+                    {"target", Value{std::string(def->target)}}}));
+            } else {
+                boundary = atx_heading(line).has_value();
             }
         }
     }
+    return draft_children("Reference definitions", std::move(definitions));
+}
 
-    std::string parse(std::string_view text, bool plain = false, unsigned depth = 0) {
+class BodyDraft {
+public:
+    BodyDraft(std::string_view source, BlockPtr definitions) {
+        for (const auto& entry : read_values(std::move(definitions))) {
+            const auto& definition = draft_fields(std::get<BlockPtr>(std::get<Value>(entry.signal)));
+            const auto offset = field<std::int64_t>(definition, "offset");
+            if (offset < 0 || static_cast<std::size_t>(offset) >= source.size()) {
+                throw std::invalid_argument("reference definition offset is outside the Markdown source");
+            }
+            definitions_.insert(source.data() + offset);
+        }
+    }
+
+    BlockPtr parse(std::string_view text, bool plain = false, unsigned depth = 0) const {
         if (depth > 128) {
             throw std::runtime_error("Markdown block nesting exceeds 128 levels");
         }
         const auto all = split_lines(text);
-        std::string xml;
+        std::vector<BlockPtr> blocks;
         for (auto lines = std::span<const std::string_view>(all); !lines.empty();) {
             if (trim(lines.front()).empty() || definitions_.contains(lines.front().data())) {
                 lines = lines.subspan(1);
                 continue;
             }
             auto block = parse_block(lines, plain, depth);
-            xml += block.xml;
+            blocks.push_back(std::move(block.draft));
             lines = lines.subspan(block.consumed);
         }
-        return xml;
+        return draft_children("Markdown body draft", std::move(blocks));
     }
 
 private:
-    References refs_;
-    // Positions in the original source distinguish definitions from identical
-    // text in a paragraph or a fenced example.
+    // Positions distinguish actual definitions from the same text inside nested source.
     std::set<const char*, std::less<>> definitions_;
-    std::set<std::string> ids_;
 
-    ParsedBlock heading(Heading header, std::size_t consumed) {
-        Attributes attrs;
+    ParsedBlock heading(Heading header, std::size_t consumed) const {
+        std::string_view attributes;
         auto text = header.label;
         if (text.ends_with('}')) {
             auto start = text.rfind('{');
             if (start != std::string_view::npos && (start == 0 || text[start - 1] == ' ')) {
-                if (auto parsed = parse_attributes(text.substr(start))) {
-                    attrs = std::move(*parsed);
+                if (parse_attributes(text.substr(start))) {
+                    attributes = text.substr(start);
                     text = trim(text.substr(0, start));
                 }
             }
@@ -312,23 +319,12 @@ private:
                 text = trim(text.substr(0, close + 1));
             }
         }
-        if (attrs.id.empty()) {
-            const auto base = automatic_id(inline_text(text, refs_));
-            attrs.id = base;
-            for (std::size_t n = 1; ids_.contains(attrs.id); ++n) {
-                attrs.id = base + '-' + std::to_string(n);
-            }
-        }
-        ids_.insert(attrs.id);
-        if (std::ranges::any_of(attrs.values, [](const auto& item) { return item.first == "level"; })) {
-            throw std::runtime_error("heading attribute 'level' is reserved");
-        }
-        return {"<Header" + attribute_xml(attrs) + " level=\"" +
-                std::to_string(header.level) + "\">" + inline_xml(text, refs_) + "</Header>\n",
-                consumed};
+        return {Block::values("Heading", {{"inline-source", Value{std::string(text)}},
+            {"level", Value{static_cast<std::int64_t>(header.level)}},
+            {"attributes", Value{std::string(attributes)}}}), consumed};
     }
 
-    ParsedBlock parse_block(std::span<const std::string_view> lines, bool plain, unsigned depth) {
+    ParsedBlock parse_block(std::span<const std::string_view> lines, bool plain, unsigned depth) const {
         const auto line = lines.front();
         if (auto open = fence(line)) {
             return fenced_code(lines, *open);
@@ -337,7 +333,7 @@ private:
             return heading(*header, 1);
         }
         if (!indented(line) && lines.size() >= 2) {
-            if (auto grid = table(lines, refs_)) {
+            if (auto grid = table(lines)) {
                 return std::move(*grid);
             }
             if (const auto level = setext_level(lines[1]); level != 0) {
@@ -348,7 +344,7 @@ private:
             return indented_code(lines);
         }
         if (horizontal_rule(line)) {
-            return {"<HorizontalRule />\n", 1};
+            return {Block::values("Horizontal rule", {}), 1};
         }
         if (block_line(line).starts_with('>')) {
             std::string quote;
@@ -364,7 +360,7 @@ private:
                 quote += content;
                 quote += '\n';
             }
-            return {"<BlockQuote>\n" + parse(quote, false, depth + 1) + "</BlockQuote>\n", i};
+            return {Block::values("Block quote", {{"body", Value{parse(quote, false, depth + 1)}}}), i};
         }
         if (auto items = list(lines, [&](std::string_view item, bool tight) {
                 return parse(item, tight, depth + 1);
@@ -382,19 +378,145 @@ private:
             paragraph += '\n';
             paragraph += block_line(lines[i]);
         }
-        if (auto whole_figure = figure(paragraph, refs_)) {
-            whole_figure->consumed = i;
-            return std::move(*whole_figure);
-        }
-        const std::string tag = plain ? "Plain" : "Para";
-        return {"<" + tag + ">" + inline_xml(paragraph, refs_) + "</" + tag + ">\n", i};
+        return {Block::values(plain ? "Plain" : "Paragraph",
+            {{"inline-source", Value{std::move(paragraph)}}}), i};
     }
 };
 
+class BodyXml {
+public:
+    BodyXml(BlockPtr references, const ExecutionContext& execution) : execution_(execution) {
+        for (const auto& entry : read_values(std::move(references))) {
+            auto target = link_target(std::get<std::string>(std::get<Value>(entry.signal)));
+            if (!target) {
+                throw std::invalid_argument("invalid target for reference " + entry.name);
+            }
+            refs_.emplace(entry.name, std::move(*target));
+        }
+    }
+
+    std::string render(BlockPtr draft) {
+        std::string xml;
+        for (const auto& entry : read_values(std::move(draft))) {
+            xml += render_node(std::get<BlockPtr>(std::get<Value>(entry.signal)));
+        }
+        return xml;
+    }
+
+private:
+    const ExecutionContext& execution_;
+    References refs_;
+    std::set<std::string> ids_;
+
+    std::string heading(const DraftFields& fields) {
+        const auto& text = field<std::string>(fields, "inline-source");
+        auto attrs = parse_attributes(field<std::string>(fields, "attributes")).value_or(Attributes{});
+        if (attrs.id.empty()) {
+            const auto base = automatic_id(inline_text(text, refs_));
+            attrs.id = base;
+            for (std::size_t n = 1; ids_.contains(attrs.id); ++n) {
+                attrs.id = base + '-' + std::to_string(n);
+            }
+        }
+        ids_.insert(attrs.id);
+        if (std::ranges::any_of(attrs.values, [](const auto& item) { return item.first == "level"; })) {
+            throw std::runtime_error("heading attribute 'level' is reserved");
+        }
+        return "<Header" + attribute_xml(attrs) + " level=\"" +
+            std::to_string(field<std::int64_t>(fields, "level")) + "\">" + inline_xml(text, refs_) + "</Header>\n";
+    }
+
+    std::string render_node(const BlockPtr& node) {
+        if (node->name == "Table") {
+            return table_xml(node, refs_, execution_);
+        }
+        const auto& fields = draft_fields(node);
+        if (node->name == "Horizontal rule") {
+            return "<HorizontalRule />\n";
+        }
+        if (node->name == "Heading") {
+            return heading(fields);
+        }
+        if (node->name == "Code block") {
+            auto attrs = parse_attributes(field<std::string>(fields, "attributes")).value_or(Attributes{});
+            const auto& language = field<std::string>(fields, "language");
+            if (!language.empty()) {
+                attrs.classes.insert(attrs.classes.begin(), language);
+            }
+            return code_xml(field<std::string>(fields, "text"), attrs);
+        }
+        if (node->name == "Block quote") {
+            return "<BlockQuote>\n" + render(field<BlockPtr>(fields, "body")) + "</BlockQuote>\n";
+        }
+        if (node->name == "Ordered list" || node->name == "Bullet list") {
+            const bool ordered = node->name == "Ordered list";
+            std::string xml = ordered
+                ? "<OrderedList start=\"" + field<std::string>(fields, "start") +
+                    "\" number-style=\"Decimal\" number-delim=\"" +
+                    field<std::string>(fields, "delimiter") + "\">\n"
+                : "<BulletList>\n";
+            for (const auto& entry : read_values(field<BlockPtr>(fields, "items"))) {
+                xml += "<item>\n" + render(std::get<BlockPtr>(std::get<Value>(entry.signal))) + "</item>\n";
+            }
+            xml += ordered ? "</OrderedList>\n" : "</BulletList>\n";
+            return xml;
+        }
+        if (node->name != "Plain" && node->name != "Paragraph") {
+            throw std::invalid_argument("unknown Markdown draft node " + node->name);
+        }
+        const auto& text = field<std::string>(fields, "inline-source");
+        if (auto image = figure(text, refs_)) {
+            return std::move(*image);
+        }
+        const std::string tag = node->name == "Plain" ? "Plain" : "Para";
+        return "<" + tag + ">" + inline_xml(text, refs_) + "</" + tag + ">\n";
+    }
+};
+
+BlockPtr reference_index(BlockPtr definitions) {
+    std::map<std::string, std::string, std::less<>> by_name;
+    for (const auto& entry : read_values(std::move(definitions))) {
+        const auto& definition = draft_fields(std::get<BlockPtr>(std::get<Value>(entry.signal)));
+        by_name.insert_or_assign(field<std::string>(definition, "key"), field<std::string>(definition, "target"));
+    }
+    std::vector<Element> entries;
+    for (auto& [key, target] : by_name) {
+        entries.push_back({key, Value{std::move(target)}});
+    }
+    return Block::values("Reference index", std::move(entries));
+}
+
 } // namespace
 
-std::string body_xml(std::string_view source) {
-    return Body(source).parse(source);
+BlockPtr body_block() {
+    auto classify = Block::primitive("Classify reference definitions",
+        {{{"source", Type::text}}, {{"definitions", Type::block}}}, [](const Signals& in) {
+            return Signals{{"definitions", Value{reference_definitions(field<std::string>(in, "source"))}}};
+        });
+    auto draft = Block::primitive("Build Markdown draft with inline slots",
+        {{{"source", Type::text}, {"definitions", Type::block}}, {{"draft", Type::block}}}, [](const Signals& in) {
+            const auto& source = field<std::string>(in, "source");
+            const auto& definitions = field<BlockPtr>(in, "definitions");
+            return Signals{{"draft", Value{BodyDraft(source, definitions).parse(source)}}};
+        });
+    auto index = Block::primitive("Index reference targets",
+        {{{"definitions", Type::block}}, {{"references", Type::block}}}, [](const Signals& in) {
+            return Signals{{"references", Value{reference_index(field<BlockPtr>(in, "definitions"))}}};
+        });
+    auto render = Block::primitive("Resolve inline slots and emit XML",
+        {{{"draft", Type::block}, {"references", Type::block}}, {{"blocks", Type::text}}},
+        [](const Signals& in, const ExecutionContext& execution) {
+            return Signals{{"blocks", Value{BodyXml(field<BlockPtr>(in, "references"), execution)
+                .render(field<BlockPtr>(in, "draft"))}}};
+        });
+    return Block::composite("Read Markdown blocks and inlines",
+        {{{"source", Type::text}}, {{"blocks", Type::text}, {"draft", Type::block}}},
+        {{{"classify", classify}, {"draft", draft}, {"index", index}, {"render", render}},
+         {{{"", "source"}, {"classify", "source"}}, {{"", "source"}, {"draft", "source"}},
+          {{"classify", "definitions"}, {"draft", "definitions"}},
+          {{"classify", "definitions"}, {"index", "definitions"}},
+          {{"draft", "draft"}, {"", "draft"}}, {{"draft", "draft"}, {"render", "draft"}},
+          {{"index", "references"}, {"render", "references"}}, {{"render", "blocks"}, {"", "blocks"}}}});
 }
 
 } // namespace formewright::markdown
