@@ -25,7 +25,7 @@ Share normalization, identifiers, semantic enrichment, cross-references and asse
 
 ## Runtime boundary
 
-The Formewright executable owns the command line and the publication lifecycle. It uses the embedded PeachPup interface to load the project block library. Markdown readers, publication graphs, and native publishing kernels live in that library. The shared runtime executes the graph and produces its drill-down views. [Build and deployment](peachpup.md)
+The Formewright executable owns the command line and the publication lifecycle. PeachPup’s text codec loads the application hierarchy, contracts, and wiring from the checked-in graph. The project block library supplies native kernels for the graph’s versioned bindings. The shared runtime restores and executes the graph and produces the drill-down views. Agents allocate input-dependent blocks, including the graph of SVG copy tasks, while the application runs. [Build and deployment](peachpup.md)
 
 ## Proposed publication structure
 

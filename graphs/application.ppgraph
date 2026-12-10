@@ -1,0 +1,554 @@
+PEACHPUP-GRAPH 1 1 0 48
+
+block "Formewright application" functional 0 0 0 1
+inputs 4
+"markdown" text
+"assets" text
+"layout" text
+"style" text
+outputs 6
+"html" text
+"direct" text
+"docbook" text
+"report" text
+"ast" text
+"draft" block
+children 3
+"publication" 1
+"markdown" 2
+"draft" 3
+connections 12
+"" "markdown" "markdown" "markdown"
+"markdown" "ast" "" "ast"
+"" "markdown" "draft" "markdown"
+"draft" "draft" "" "draft"
+"" "markdown" "publication" "markdown"
+"" "assets" "publication" "assets"
+"" "layout" "publication" "layout"
+"" "style" "publication" "style"
+"publication" "html" "" "html"
+"publication" "direct" "" "direct"
+"publication" "docbook" "" "docbook"
+"publication" "report" "" "report"
+
+block "Formewright publication" functional 0 0 0 1
+inputs 4
+"markdown" text
+"assets" text
+"layout" text
+"style" text
+outputs 4
+"html" text
+"direct" text
+"docbook" text
+"report" text
+children 5
+"prepare" 4
+"html" 5
+"direct" 6
+"docbook" 7
+"verify" 8
+connections 18
+"" "markdown" "prepare" "markdown"
+"" "assets" "prepare" "assets"
+"" "layout" "prepare" "layout"
+"" "style" "prepare" "style"
+"prepare" "document" "html" "document"
+"" "style" "html" "style"
+"prepare" "document" "direct" "document"
+"" "style" "direct" "style"
+"" "layout" "direct" "layout"
+"prepare" "document" "docbook" "document"
+"" "style" "docbook" "style"
+"" "layout" "docbook" "layout"
+"direct" "pdf" "verify" "direct"
+"docbook" "pdf" "verify" "docbook"
+"html" "html" "" "html"
+"direct" "pdf" "" "direct"
+"docbook" "pdf" "" "docbook"
+"verify" "report" "" "report"
+
+block "Read Markdown into a Pandoc XML AST" functional 1 0 1 1
+inputs 1
+"markdown" text
+outputs 1
+"ast" text
+binding "formewright.markdown.pandoc" 1 ""
+children 3
+"read" 9
+"convert" 10
+"write" 11
+connections 4
+"" "markdown" "read" "markdown"
+"read" "source" "convert" "source"
+"convert" "xml" "write" "xml"
+"write" "ast" "" "ast"
+
+block "Read the Markdown body draft" functional 0 0 0 1
+inputs 1
+"markdown" text
+outputs 1
+"draft" block
+children 2
+"read" 9
+"convert" 10
+connections 3
+"" "markdown" "read" "markdown"
+"read" "source" "convert" "source"
+"convert" "draft" "" "draft"
+
+block "Shared publication preparation" functional 0 0 0 1
+inputs 4
+"markdown" text
+"assets" text
+"layout" text
+"style" text
+outputs 1
+"document" text
+children 6
+"parse" 2
+"stage-assets" 12
+"extract-diagrams" 13
+"render-diagrams" 14
+"print-diagrams" 15
+"normalize" 16
+connections 12
+"" "markdown" "parse" "markdown"
+"" "assets" "stage-assets" "assets"
+"parse" "ast" "extract-diagrams" "ast"
+"extract-diagrams" "sources" "render-diagrams" "sources"
+"stage-assets" "assets" "render-diagrams" "assets"
+"stage-assets" "assets" "print-diagrams" "assets"
+"render-diagrams" "rendered" "print-diagrams" "rendered"
+"parse" "ast" "normalize" "ast"
+"print-diagrams" "assets" "normalize" "assets"
+"" "layout" "normalize" "layout"
+"" "style" "normalize" "style"
+"normalize" "document" "" "document"
+
+block "HTML output" functional 0 0 0 1
+inputs 2
+"document" text
+"style" text
+outputs 1
+"html" text
+children 2
+"css" 17
+"html" 18
+connections 4
+"" "style" "css" "style"
+"" "document" "html" "document"
+"css" "css" "html" "css"
+"html" "html" "" "html"
+
+block "Direct PDF output" functional 0 0 0 1
+inputs 3
+"document" text
+"style" text
+"layout" text
+outputs 1
+"pdf" text
+children 2
+"to-fo" 19
+"render" 20
+connections 5
+"" "document" "to-fo" "document"
+"" "style" "to-fo" "style"
+"" "layout" "to-fo" "layout"
+"to-fo" "fo" "render" "fo"
+"render" "pdf" "" "pdf"
+
+block "DocBook PDF output" functional 0 0 0 1
+inputs 3
+"document" text
+"style" text
+"layout" text
+outputs 1
+"pdf" text
+children 4
+"to-docbook" 21
+"validate" 22
+"to-fo" 23
+"render" 24
+connections 8
+"" "document" "to-docbook" "document"
+"" "document" "validate" "document"
+"to-docbook" "docbook" "validate" "docbook"
+"validate" "docbook" "to-fo" "docbook"
+"" "style" "to-fo" "style"
+"" "layout" "to-fo" "layout"
+"to-fo" "fo" "render" "fo"
+"render" "pdf" "" "pdf"
+
+block "Verify PDF parity" functional 0 0 0 1
+inputs 2
+"direct" text
+"docbook" text
+outputs 1
+"report" text
+children 5
+"direct-text" 25
+"docbook-text" 26
+"normalize-direct" 27
+"normalize-docbook" 27
+"compare" 28
+connections 7
+"" "direct" "direct-text" "pdf"
+"" "docbook" "docbook-text" "pdf"
+"direct-text" "text" "normalize-direct" "text"
+"docbook-text" "text" "normalize-docbook" "text"
+"normalize-direct" "normalized" "compare" "direct"
+"normalize-docbook" "normalized" "compare" "docbook"
+"compare" "report" "" "report"
+
+block "Read Markdown source file" functional 0 0 0 1
+inputs 1
+"markdown" text
+outputs 2
+"source" text
+"lines" block
+children 2
+"allocate" 29
+"assemble" 30
+connections 4
+"" "markdown" "allocate" "markdown"
+"allocate" "lines" "assemble" "lines"
+"allocate" "lines" "" "lines"
+"assemble" "source" "" "source"
+
+block "Markdown to Pandoc XML AST" functional 0 0 0 1
+inputs 1
+"source" text
+outputs 2
+"xml" text
+"draft" block
+children 5
+"normalize" 31
+"front-matter" 32
+"metadata" 33
+"body" 34
+"assemble" 35
+connections 8
+"" "source" "normalize" "source"
+"normalize" "normalized" "front-matter" "source"
+"front-matter" "metadata" "metadata" "source"
+"front-matter" "body" "body" "source"
+"metadata" "entries" "assemble" "entries"
+"body" "blocks" "assemble" "blocks"
+"body" "draft" "" "draft"
+"assemble" "xml" "" "xml"
+
+block "Write the XML AST file" functional 1 0 1 0
+inputs 1
+"xml" text
+outputs 1
+"ast" text
+binding "formewright.markdown.write" 1 ""
+
+block "Stage checked-in SVG assets" functional 0 0 0 1
+inputs 1
+"assets" text
+outputs 1
+"assets" text
+children 3
+"discover" 36
+"batch" 37
+"finish" 38
+connections 5
+"" "assets" "discover" "assets"
+"discover" "items" "batch" "items"
+"batch" "results" "finish" "results"
+"batch" "graph" "finish" "graph"
+"finish" "assets" "" "assets"
+
+block "Extract Mermaid source from the AST" functional 1 0 1 0
+inputs 1
+"ast" text
+outputs 1
+"sources" text
+binding "formewright.diagrams.extract" 1 ""
+
+block "Render missing Mermaid diagrams" functional 1 0 1 0
+inputs 2
+"assets" text
+"sources" text
+outputs 1
+"rendered" text
+binding "formewright.diagrams.render" 1 ""
+
+block "Prepare generated SVG for both PDF renderers" functional 1 0 1 0
+inputs 2
+"assets" text
+"rendered" text
+outputs 1
+"assets" text
+binding "formewright.diagrams.print" 1 ""
+
+block "Resolve IDs, references, geometry and assets" functional 1 0 1 0
+inputs 4
+"ast" text
+"assets" text
+"layout" text
+"style" text
+outputs 1
+"document" text
+binding "formewright.publication.normalize" 1 ""
+
+block "Generate CSS" functional 1 0 1 0
+inputs 1
+"style" text
+outputs 1
+"css" text
+binding "formewright.html.css" 1 ""
+
+block "Render HTML" functional 1 0 1 0
+inputs 2
+"document" text
+"css" text
+outputs 1
+"html" text
+binding "formewright.html.render" 1 ""
+
+block "Map publication AST directly to XSL-FO" functional 1 0 1 0
+inputs 3
+"document" text
+"style" text
+"layout" text
+outputs 1
+"fo" text
+binding "formewright.direct.fo" 1 ""
+
+block "Render XSL-FO with Apache FOP" functional 1 0 1 0
+inputs 1
+"fo" text
+outputs 1
+"pdf" text
+binding "formewright.direct.pdf" 1 ""
+
+block "Generate DocBook 5" functional 1 0 1 0
+inputs 1
+"document" text
+outputs 1
+"docbook" text
+binding "formewright.docbook.generate" 1 ""
+
+block "Restore figure IDs and validate DocBook links" functional 1 0 1 0
+inputs 2
+"docbook" text
+"document" text
+outputs 1
+"docbook" text
+binding "formewright.docbook.validate" 1 ""
+
+block "Apply DocBook XSL stylesheets" functional 1 0 1 0
+inputs 3
+"docbook" text
+"style" text
+"layout" text
+outputs 1
+"fo" text
+binding "formewright.docbook.fo" 1 ""
+
+block "Render XSL-FO with Apache FOP" functional 1 0 1 0
+inputs 1
+"fo" text
+outputs 1
+"pdf" text
+binding "formewright.docbook.pdf" 1 ""
+
+block "Extract PDF text" functional 1 0 1 0
+inputs 1
+"pdf" text
+outputs 1
+"text" text
+binding "formewright.verify.direct-text" 1 ""
+
+block "Extract PDF text" functional 1 0 1 0
+inputs 1
+"pdf" text
+outputs 1
+"text" text
+binding "formewright.verify.docbook-text" 1 ""
+
+block "Normalize extraction whitespace" functional 1 0 1 0
+inputs 1
+"text" text
+outputs 1
+"normalized" text
+binding "formewright.verify.normalize" 1 ""
+
+block "Compare normalized text" functional 1 0 1 0
+inputs 2
+"direct" text
+"docbook" text
+outputs 1
+"report" text
+binding "formewright.verify.compare" 1 ""
+
+block "Read and allocate Markdown lines" functional 1 0 1 0
+inputs 1
+"markdown" text
+outputs 1
+"lines" block
+binding "formewright.markdown.read.allocate" 1 ""
+
+block "Assemble source bytes in line order" functional 1 0 1 0
+inputs 1
+"lines" block
+outputs 1
+"source" text
+binding "formewright.markdown.read.assemble" 1 ""
+
+block "Validate UTF-8 and normalize line endings" functional 1 0 1 0
+inputs 1
+"source" text
+outputs 1
+"normalized" text
+binding "formewright.markdown.normalize" 1 ""
+
+block "Split YAML front matter from Markdown" functional 1 0 1 0
+inputs 1
+"source" text
+outputs 2
+"metadata" text
+"body" text
+binding "formewright.markdown.split" 1 ""
+
+block "Read publication metadata" functional 0 0 0 1
+inputs 1
+"source" text
+outputs 1
+"entries" text
+children 3
+"allocate" 39
+"execute" 40
+"assemble" 41
+connections 4
+"" "source" "allocate" "source"
+"allocate" "fields" "execute" "graph"
+"execute" "results" "assemble" "results"
+"assemble" "entries" "" "entries"
+
+block "Read Markdown blocks and inlines" functional 0 0 0 1
+inputs 1
+"source" text
+outputs 2
+"blocks" text
+"draft" block
+children 4
+"classify" 42
+"draft" 43
+"index" 44
+"render" 45
+connections 8
+"" "source" "classify" "source"
+"" "source" "draft" "source"
+"classify" "definitions" "draft" "definitions"
+"classify" "definitions" "index" "definitions"
+"draft" "draft" "" "draft"
+"draft" "draft" "render" "draft"
+"index" "references" "render" "references"
+"render" "blocks" "" "blocks"
+
+block "Assemble the Pandoc XML document" functional 1 0 1 0
+inputs 2
+"entries" text
+"blocks" text
+outputs 1
+"xml" text
+binding "formewright.markdown.assemble" 1 ""
+
+block "Discover checked-in SVG assets" functional 1 0 1 0
+inputs 1
+"assets" text
+outputs 1
+"items" block
+binding "formewright.assets.discover" 1 ""
+
+block "Copy SVG assets" functional 0 0 0 1
+inputs 1
+"items" block
+outputs 2
+"graph" block
+"results" block
+children 2
+"agent" 46
+"execute" 47
+connections 4
+"" "items" "agent" "items"
+"agent" "graph" "execute" "graph"
+"agent" "graph" "" "graph"
+"execute" "results" "" "results"
+
+block "Verify asset copies and export their graph" functional 1 0 1 0
+inputs 2
+"results" block
+"graph" block
+outputs 1
+"assets" text
+binding "formewright.assets.finish" 1 ""
+
+block "Scan YAML and allocate field blocks" functional 1 0 1 0
+inputs 1
+"source" text
+outputs 1
+"fields" block
+binding "formewright.markdown.metadata.allocate" 1 ""
+
+block "Convert metadata fields" functional 1 0 1 0
+inputs 1
+"graph" block
+outputs 1
+"results" block
+binding "peachpup.execute-collection" 1 ""
+
+block "Assemble metadata entries in key order" functional 1 0 1 0
+inputs 1
+"results" block
+outputs 1
+"entries" text
+binding "formewright.markdown.metadata.assemble" 1 ""
+
+block "Classify reference definitions" functional 1 0 1 0
+inputs 1
+"source" text
+outputs 1
+"definitions" block
+binding "formewright.markdown.body.classify" 1 ""
+
+block "Build Markdown draft with inline slots" functional 1 0 1 0
+inputs 2
+"source" text
+"definitions" block
+outputs 1
+"draft" block
+binding "formewright.markdown.body.draft" 1 ""
+
+block "Index reference targets" functional 1 0 1 0
+inputs 1
+"definitions" block
+outputs 1
+"references" block
+binding "formewright.markdown.body.index" 1 ""
+
+block "Resolve inline slots and emit XML" functional 1 0 1 0
+inputs 2
+"draft" block
+"references" block
+outputs 1
+"blocks" text
+binding "formewright.markdown.body.render" 1 ""
+
+block "Create an SVG copy block" functional 1 0 1 0
+inputs 1
+"items" block
+outputs 1
+"graph" block
+binding "formewright.assets.agent" 1 ""
+
+block "Run the work blocks" functional 1 0 1 0
+inputs 1
+"graph" block
+outputs 1
+"results" block
+binding "peachpup.execute-collection" 1 ""

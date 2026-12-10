@@ -79,22 +79,50 @@ public:
     fs::path path;
 };
 
-BlockPtr load_graph(const EmbeddedRuntime& runtime, std::string_view graph,
-                    const fs::path& path, MarkdownReader reader) {
+GraphDescriptionPtr load_application_description(const EmbeddedRuntime& runtime) {
+    const auto directory = executable_path().parent_path();
+    const auto* override_graph = std::getenv("FORMEWRIGHT_GRAPH");
+    const auto file = override_graph ? path_from_utf8(override_graph)
+        : directory / "application.ppgraph";
+    return load_graph(file, runtime.load_codec(directory / FORMEWRIGHT_GRAPH_CODEC_FILENAME));
+}
+
+BlockPtr load_application(const EmbeddedRuntime& runtime, const fs::path& work,
+                          MarkdownReader reader) {
+    auto description = *load_application_description(runtime);
+    if (reader == MarkdownReader::peachpup) {
+        for (auto& node : description.definitions) {
+            if (node.layout && node.binding &&
+                node.binding->key == "formewright.markdown.pandoc" && node.binding->version == 1 &&
+                node.binding->configuration.empty()) {
+                node.native = false;
+                node.binding.reset();
+            }
+        }
+    }
     const auto* override_path = std::getenv("FORMEWRIGHT_BLOCK_LIBRARY");
     const auto library = override_path ? path_from_utf8(override_path)
         : executable_path().parent_path() / FORMEWRIGHT_BLOCK_LIBRARY_FILENAME;
-    std::string key = "formewright.";
-    key += graph;
-    key += reader == MarkdownReader::peachpup ? ".peachpup" : ".pandoc";
-    return runtime.load_native(library).create(
-        {std::move(key), 1, path.empty() ? std::string{} : path_string(path)});
+    const auto module = runtime.load_native(library);
+    const auto workspace = work.empty() ? std::string{} : path_string(work);
+    return restore_graph(description, [&](const NativeBinding& binding, const Contract& contract) {
+        if (!binding.configuration.empty()) {
+            throw std::invalid_argument("unexpected configuration for " + binding.key);
+        }
+        const auto node = binding.key == "peachpup.execute-collection" && binding.version == 1
+            ? Block::execute_collection("Run saved collection")
+            : module.create({binding.key, binding.version, workspace});
+        if (node->contract != contract || !node->kernel) {
+            throw std::invalid_argument("extension contract differs for " + binding.key);
+        }
+        return node->kernel;
+    });
 }
 
 int print_markdown_ast(const EmbeddedRuntime& runtime, const fs::path& source, MarkdownReader reader) {
     Workspace work(fs::temp_directory_path() / "formewright-markdown-ast");
-    auto result = runtime.evaluate(load_graph(runtime, "markdown", work.path / "pandoc.xml", reader),
-                                   {{"markdown", Value{path_string(source)}}});
+    auto result = runtime.evaluate(load_application(runtime, work.path, reader),
+                                   {{"markdown", Value{path_string(source)}}}, {"ast"});
     const auto& ast = result.at("ast");
     if (const auto* failure = std::get_if<Failure>(&ast)) {
         print_failure(*failure);
@@ -129,8 +157,8 @@ void print_draft(BlockPtr block, const std::string& indent = "") {
 }
 
 int print_markdown_draft(const EmbeddedRuntime& runtime, const fs::path& source) {
-    const auto result = runtime.evaluate(load_graph(runtime, "draft", {}, MarkdownReader::peachpup),
-                                         {{"markdown", Value{path_string(source)}}});
+    const auto result = runtime.evaluate(load_application(runtime, {}, MarkdownReader::peachpup),
+                                         {{"markdown", Value{path_string(source)}}}, {"draft"});
     const auto& draft = result.at("draft");
     if (const auto* failure = std::get_if<Failure>(&draft)) {
         print_failure(*failure);
@@ -151,8 +179,9 @@ int main(int argc, char** argv) try {
     const auto reader = read_reader_option(argc, argv, next, command == "markdown-ast"
         ? MarkdownReader::peachpup : MarkdownReader::pandoc);
     if (command == "--inspect" || command == "--mermaid") {
-        const std::vector<std::string> path(argv + next, argv + argc);
-        const auto graph = load_graph(runtime, "publication", {}, reader);
+        std::vector<std::string> path{"publication"};
+        path.insert(path.end(), argv + next, argv + argc);
+        const auto graph = inspect_graph(*load_application_description(runtime));
         const auto& block = inspect(*graph, path);
         std::cout << (command == "--inspect" ? describe(block) : mermaid(block));
         return 0;
@@ -176,11 +205,12 @@ int main(int argc, char** argv) try {
     }
 
     Workspace work(output);
-    auto outputs = runtime.evaluate(load_graph(runtime, "publication", work.path, reader),
+    auto outputs = runtime.evaluate(load_application(runtime, work.path, reader),
         {{"markdown", Value{path_string(path_from_utf8(argv[next]))}},
          {"layout", Value{path_string(path_from_utf8(argv[next + 1]))}},
          {"style", Value{path_string(path_from_utf8(argv[next + 2]))}},
-         {"assets", Value{path_string(path_from_utf8(argv[next + 3]))}}});
+         {"assets", Value{path_string(path_from_utf8(argv[next + 3]))}}},
+        {"html", "direct", "docbook", "report"});
     bool failed = false;
     for (const auto& [port, signal] : outputs) {
         if (const auto* failure = std::get_if<Failure>(&signal)) {
