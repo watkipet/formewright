@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "publishing.hpp"
 #include <peachpup/embedded.hpp>
+#include <peachpup/viewer.hpp>
 
 #include <cstdlib>
 
@@ -13,8 +14,26 @@
 
 namespace fs = std::filesystem;
 using namespace peachpup::runtime;
+using peachpup::viewer::GraphViewer;
 
 namespace {
+enum class Web { off, open, serve };
+
+Web web_option(std::string_view argument) {
+    if (argument == "--web") {
+        return Web::open;
+    }
+    return argument == "--web-no-open" ? Web::serve : Web::off;
+}
+
+Web read_web_option(int argc, char** argv, int& next) {
+    const auto mode = next < argc ? web_option(argv[next]) : Web::off;
+    if (mode != Web::off) {
+        ++next;
+    }
+    return mode;
+}
+
 fs::path path_from_utf8(std::string_view path) {
     return fs::path(std::u8string(path.begin(), path.end()));
 }
@@ -175,9 +194,20 @@ int main(int argc, char** argv) try {
     if (command == "markdown-draft" && argc == 3) {
         return print_markdown_draft(runtime, path_from_utf8(argv[2]));
     }
+    if (const auto web = web_option(command); web != Web::off && argc == 2) {
+        const auto application = inspect_graph(*load_application_description(runtime));
+        GraphViewer viewer(inspect(*application, {"publication"}));
+        peachpup::viewer::announce(viewer, web == Web::open, std::cerr);
+        viewer.wait();
+        return 0;
+    }
     int next = 2;
+    auto web = command == "publish" ? read_web_option(argc, argv, next) : Web::off;
     const auto reader = read_reader_option(argc, argv, next, command == "markdown-ast"
         ? MarkdownReader::peachpup : MarkdownReader::pandoc);
+    if (command == "publish" && web == Web::off) {
+        web = read_web_option(argc, argv, next);
+    }
     if (command == "--inspect" || command == "--mermaid") {
         std::vector<std::string> path{"publication"};
         path.insert(path.end(), argv + next, argv + argc);
@@ -190,10 +220,12 @@ int main(int argc, char** argv) try {
         return print_markdown_ast(runtime, path_from_utf8(argv[next]), reader);
     }
     if (command != "publish" || argc - next != 5) {
-        std::cerr << "Usage: formewright publish [--reader=pandoc|peachpup] CONTENT.md LAYOUT.xml STYLE.xml ASSETS OUTPUT\n"
+        std::cerr << "Usage: formewright publish [--reader=pandoc|peachpup] [--web|--web-no-open] "
+                     "CONTENT.md LAYOUT.xml STYLE.xml ASSETS OUTPUT\n"
                      "       formewright markdown-ast [--reader=peachpup|pandoc] CONTENT.md\n"
                      "       formewright markdown-draft CONTENT.md\n"
-                     "       formewright --inspect|--mermaid [--reader=pandoc|peachpup] [CHILD ...]\n";
+                     "       formewright --inspect|--mermaid [--reader=pandoc|peachpup] [CHILD ...]\n"
+                     "       formewright --web|--web-no-open\n";
         return 2;
     }
     auto output = fs::absolute(path_from_utf8(argv[next + 4])).lexically_normal();
@@ -205,7 +237,13 @@ int main(int argc, char** argv) try {
     }
 
     Workspace work(output);
-    auto outputs = runtime.evaluate(load_application(runtime, work.path, reader),
+    auto application = load_application(runtime, work.path, reader);
+    std::unique_ptr<GraphViewer> viewer;
+    if (web != Web::off) {
+        viewer = std::make_unique<GraphViewer>(inspect(*application, {"publication"}));
+        peachpup::viewer::announce(*viewer, web == Web::open, std::cerr);
+    }
+    auto outputs = runtime.evaluate(std::move(application),
         {{"markdown", Value{path_string(path_from_utf8(argv[next]))}},
          {"layout", Value{path_string(path_from_utf8(argv[next + 1]))}},
          {"style", Value{path_string(path_from_utf8(argv[next + 2]))}},
@@ -224,6 +262,10 @@ int main(int argc, char** argv) try {
     }
     work.publish(output);
     std::cout << path_string(output) << '\n';
+    if (viewer) {
+        std::cout.flush();
+        viewer->wait();
+    }
     return 0;
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
