@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "markdown_syntax.hpp"
+#include "agent_batch.hpp"
 #include "markdown_graph.hpp"
 
 #include <algorithm>
@@ -125,10 +126,15 @@ std::vector<std::string_view> flow_items(std::string_view source, std::size_t li
 }
 
 BlockPtr scalar_block(std::string_view source, std::size_t line) {
-    return Block::primitive("Convert metadata scalar", {{}, {{"xml", Type::text}}},
-        [source = std::string(source), line](const Signals&) {
-            return Signals{{"xml", Value{scalar(source, line)}}};
-        });
+    static const auto prototype = work_template("Convert metadata scalar", "formewright.metadata-scalar",
+        Block::primitive("Render a metadata value",
+            {{{"source", Type::text}, {"line", Type::integer}}, {{"xml", Type::text}}},
+            [](const Signals& in) {
+                return Signals{{"xml", Value{scalar(field<std::string>(in, "source"),
+                    static_cast<std::size_t>(field<std::int64_t>(in, "line")))}}};
+            }), {{"source", Value{std::string{}}}, {"line", Value{std::int64_t{0}}}});
+    return bind_work(prototype, {{"source", Value{std::string(source)}},
+                                 {"line", Value{static_cast<std::int64_t>(line)}}});
 }
 
 } // namespace

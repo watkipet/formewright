@@ -16,6 +16,25 @@ BlockPtr agent_batch(std::string collection, std::string agent, BlockFactory fac
           {{"execute", "results"}, {"", "results"}}}});
 }
 
+BlockPtr work_template(std::string name, std::string type, BlockPtr operation,
+                       std::vector<Element> defaults) {
+    auto parameters = Block::values("Work parameters", std::move(defaults));
+    auto outputs = operation->contract.outputs;
+    Graph graph{{{"parameters", parameters}, {"operation", std::move(operation)}}, {}};
+    for (const auto& port : parameters->contract.outputs) {
+        graph.connections.push_back({{"parameters", port.name}, {"operation", port.name}});
+    }
+    for (const auto& port : outputs) {
+        graph.connections.push_back({{"operation", port.name}, {"", port.name}});
+    }
+    return Block::composite(std::move(name), {{}, std::move(outputs)}, std::move(graph))
+        ->with_type(std::move(type));
+}
+
+BlockPtr bind_work(const BlockPtr& prototype, const Signals& properties) {
+    return prototype->with_child("parameters", inspect(*prototype, {"parameters"}).with_values(properties));
+}
+
 std::vector<std::string> collected_text(BlockPtr block) {
     const auto results = read_values(std::move(block));
     std::vector<std::string> values;

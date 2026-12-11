@@ -21,7 +21,7 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: watkipet/peachpup.runtime
-          ref: 57d42c7a8c936135d0b30c2bbb6886e980eacc20
+          ref: 61be7b3ba97a2f22f088f841e458e88e7ae53b63
           path: .deps/peachpup.runtime
           persist-credentials: false
       - name: Set up Java 21

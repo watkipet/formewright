@@ -106,25 +106,39 @@ GraphDescriptionPtr load_application_description(const EmbeddedRuntime& runtime)
     return load_graph(file, runtime.load_codec(directory / FORMEWRIGHT_GRAPH_CODEC_FILENAME));
 }
 
-BlockPtr load_application(const EmbeddedRuntime& runtime, const fs::path& work,
-                          MarkdownReader reader) {
-    auto description = *load_application_description(runtime);
-    if (reader == MarkdownReader::peachpup) {
-        for (auto& node : description.definitions) {
-            if (node.layout && node.binding &&
-                node.binding->key == "formewright.markdown.pandoc" && node.binding->version == 1 &&
-                node.binding->configuration.empty()) {
-                node.native = false;
-                node.binding.reset();
+BlockPtr select_peachpup_reader(const BlockPtr& node, std::map<const Block*, BlockPtr>& selected) {
+    if (const auto existing = selected.find(node.get()); existing != selected.end()) {
+        return existing->second;
+    }
+    auto result = node;
+    if (node->graph && node->native_binding == NativeBinding{"formewright.markdown.pandoc"}) {
+        result = node->without_kernel();
+    }
+    if (result->graph && !result->kernel) {
+        std::vector<Child> changed;
+        for (const auto& child : result->graph->children) {
+            auto replacement = select_peachpup_reader(child.block, selected);
+            if (replacement != child.block) {
+                changed.push_back({child.name, std::move(replacement)});
             }
         }
+        if (!changed.empty()) {
+            result = result->with_children(std::move(changed));
+        }
     }
+    selected.emplace(node.get(), result);
+    return result;
+}
+
+BlockPtr load_application(const EmbeddedRuntime& runtime, const fs::path& work,
+                          MarkdownReader reader) {
+    const auto description = load_application_description(runtime);
     const auto* override_path = std::getenv("FORMEWRIGHT_BLOCK_LIBRARY");
     const auto library = override_path ? path_from_utf8(override_path)
         : executable_path().parent_path() / FORMEWRIGHT_BLOCK_LIBRARY_FILENAME;
     const auto module = runtime.load_native(library);
     const auto workspace = work.empty() ? std::string{} : path_string(work);
-    return restore_graph(description, [&](const NativeBinding& binding, const Contract& contract) {
+    auto application = restore_graph(*description, [&](const NativeBinding& binding, const Contract& contract) {
         if (!binding.configuration.empty()) {
             throw std::invalid_argument("unexpected configuration for " + binding.key);
         }
@@ -136,6 +150,11 @@ BlockPtr load_application(const EmbeddedRuntime& runtime, const fs::path& work,
         }
         return node->kernel;
     });
+    if (reader == MarkdownReader::peachpup) {
+        std::map<const Block*, BlockPtr> selected;
+        application = select_peachpup_reader(application, selected);
+    }
+    return application;
 }
 
 int print_markdown_ast(const EmbeddedRuntime& runtime, const fs::path& source, MarkdownReader reader) {

@@ -85,17 +85,13 @@ BlockPtr read_markdown_lines(const std::string& path) {
     if (!file) {
         throw std::runtime_error("cannot open " + path);
     }
-    Contract contract;
-    Graph graph;
+    std::vector<Child> lines;
+    static const auto prototype = Block::constant("Markdown source line", {"bytes", Type::text},
+                                                  Value{std::string{}})
+        ->with_type("formewright.markdown-line");
     auto allocate = [&](std::string bytes) {
-        auto name = "line-" + std::to_string(graph.children.size() + 1);
-        auto line = Block::primitive("Markdown source line", {{}, {{"bytes", Type::text}}},
-            [bytes = std::move(bytes)](const Signals&) {
-                return Signals{{"bytes", Value{bytes}}};
-            });
-        contract.outputs.push_back({name, Type::text});
-        graph.children.push_back({name, std::move(line)});
-        graph.connections.push_back({{name, "bytes"}, {"", name}});
+        lines.push_back({"line-" + std::to_string(lines.size() + 1),
+                         prototype->with_values({{"bytes", Value{std::move(bytes)}}})});
     };
     std::string line;
     for (char byte; file.get(byte);) {
@@ -113,7 +109,7 @@ BlockPtr read_markdown_lines(const std::string& path) {
     if (!line.empty()) {
         allocate(std::move(line));
     }
-    return Block::composite("Markdown source lines", std::move(contract), std::move(graph));
+    return Block::values_from_children("Markdown source lines", std::move(lines));
 }
 
 void saxon(const std::string& input, const char* stylesheet, const fs::path& output,
@@ -167,16 +163,18 @@ BlockPtr asset_node(std::string_view key, const fs::path& work) {
             });
     }
     if (key == "assets.agent") {
-        return Block::agent("Create an SVG copy block", "Copy SVG assets",
-            [out](const Value& item) {
-                const auto source = path_from_utf8(std::get<std::string>(item));
+        auto copy = Block::primitive("Copy SVG file",
+            {{{"source", Type::text}}, {{"asset", Type::text}}}, [out](const Signals& in) {
+                const auto source = path_from_utf8(std::get<std::string>(std::get<Value>(in.at("source"))));
                 const auto target = out / source.filename();
-                return Block::primitive("Copy one SVG asset", {{}, {{"asset", Type::text}}},
-                    [source, target](const Signals&) {
-                        fs::copy_file(source, target);
-                        return Signals{{"asset", Value{utf8(target)}}};
-                    });
+                fs::copy_file(source, target);
+                return Signals{{"asset", Value{utf8(target)}}};
             });
+        auto prototype = formewright::work_template("Copy one SVG asset", "formewright.svg-copy",
+            std::move(copy), {{"source", Value{std::string{}}}});
+        auto factory = Block::factory("Make an SVG copy block", std::move(prototype),
+                                      {{"source", Type::text}}, "parameters");
+        return Block::agent("Create an SVG copy block", "Copy SVG assets", std::move(factory));
     }
     if (key == "assets.finish") {
         return Block::primitive("Verify asset copies and export their graph",
