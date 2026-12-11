@@ -6,10 +6,14 @@ set(PEACHPUP_RUNTIME_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/../peachpup.runtime"
     CACHE PATH "Checkout of watkipet/peachpup.runtime")
 if(NOT TARGET PeachPup::Runtime)
   set(PEACHPUP_BUILD_TEXT_CODEC ON)
+  set(PEACHPUP_BUILD_VIEWER ON)
   add_subdirectory("${PEACHPUP_RUNTIME_SOURCE}" peachpup-runtime EXCLUDE_FROM_ALL)
 endif()
 if(NOT TARGET peachpup_graph_text)
   message(FATAL_ERROR "Formewright requires the optional PeachPup graph text codec target")
+endif()
+if(NOT TARGET PeachPup::Viewer)
+  message(FATAL_ERROR "Formewright requires the optional PeachPup graph viewer target")
 endif()
 
 find_program(FORMEWRIGHT_PANDOC pandoc REQUIRED)
@@ -53,7 +57,7 @@ target_link_libraries(formewright_blocks PRIVATE PeachPup::Runtime)
 set_target_properties(formewright_blocks PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden)
 
 add_executable(formewright src/main.cpp)
-target_link_libraries(formewright PRIVATE PeachPup::Runtime)
+target_link_libraries(formewright PRIVATE PeachPup::Viewer)
 target_compile_definitions(formewright PRIVATE
   FORMEWRIGHT_BLOCK_LIBRARY_FILENAME="$<TARGET_FILE_NAME:formewright_blocks>"
   FORMEWRIGHT_GRAPH_CODEC_FILENAME="$<TARGET_FILE_NAME:peachpup_graph_text>")

@@ -8,7 +8,7 @@ Use CMake 3.23 or newer, GNU Make, a C++20 compiler, JDK 17 or newer, and the to
 
 ```sh
 git clone https://github.com/watkipet/peachpup.runtime.git ../peachpup.runtime
-git -C ../peachpup.runtime checkout 8c7f8783dc31d2fa541c714a5da00f43dda76840
+git -C ../peachpup.runtime checkout 57d42c7a8c936135d0b30c2bbb6886e980eacc20
 
 cmake -S . -B build -G "Unix Makefiles" \
   -DFORMEWRIGHT_SAXON_JAR=/path/to/saxon/saxon-he-12.10.jar \
@@ -26,6 +26,16 @@ build/formewright publish tests/fixture/content.md tests/fixture/layout.xml \
 ```
 
 `publish` expects an existing parent directory and a new output directory. Open `index.html` for HTML and `direct.pdf` or `docbook.pdf` for print. The same directory contains the Pandoc AST, extracted Mermaid sources, normalized publication XML, DocBook, both XSL-FO files and the parity report. Inspect and Mermaid-export accept paths of child names to show just the selected subtree. Formewright generates these views from the saved graph.
+
+## View the graph in a browser
+
+```sh
+build/formewright --web
+build/formewright publish --web tests/fixture/content.md tests/fixture/layout.xml \
+  tests/fixture/style.xml tests/fixture/assets build/example
+```
+
+The viewer shows the publication graph. Search for a block or double-click a card to drill into its children. Select a block to inspect its ports and connections. Drag the graph to pan and use the controls to zoom or fit the view. The publishing command starts the viewer before execution and leaves it available after a successful publication. Press Ctrl+C to stop serving. Use `--web-no-open` to print the loopback URL and open it yourself.
 
 ## Load and edit the application graph
 
