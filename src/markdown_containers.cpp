@@ -150,24 +150,43 @@ std::string ratio(std::size_t weight, std::size_t total) {
     return std::string(buffer, formatted.ptr);
 }
 
-peachpup::runtime::BlockPtr table_row(const std::vector<std::string>& row,
-                                     std::size_t count, const References& references) {
+peachpup::runtime::BlockPtr table_row_template(std::size_t count, const References& references) {
     using namespace peachpup::runtime;
-    std::vector<Child> cells;
-    cells.reserve(count);
+    auto cell = Block::primitive("Render a Markdown table cell",
+        {{{"source", Type::text}}, {{"xml", Type::text}}}, [&references](const Signals& in) {
+            auto contents = inline_xml(field<std::string>(in, "source"), references);
+            auto xml = contents.empty()
+                ? "<Cell alignment=\"AlignDefault\" />\n"
+                : "<Cell alignment=\"AlignDefault\"><Plain>" + contents + "</Plain></Cell>\n";
+            return Signals{{"xml", Value{std::move(xml)}}};
+        });
+    std::vector<std::string> names;
+    std::vector<Element> defaults;
     for (std::size_t column = 0; column < count; ++column) {
-        const auto cell = column < row.size() ? trim(row[column]) : std::string_view{};
-        auto block = Block::primitive("Convert Markdown table cell", {{}, {{"xml", Type::text}}},
-            [cell, &references](const Signals&) {
-                auto contents = inline_xml(cell, references);
-                auto xml = contents.empty()
-                    ? "<Cell alignment=\"AlignDefault\" />\n"
-                    : "<Cell alignment=\"AlignDefault\"><Plain>" + contents + "</Plain></Cell>\n";
-                return Signals{{"xml", Value{std::move(xml)}}};
-            });
-        cells.push_back({"cell-" + std::to_string(column + 1), std::move(block)});
+        names.push_back("cell-" + std::to_string(column + 1));
+        defaults.push_back({names.back(), Value{std::string{}}});
     }
-    return xml_group("Convert Markdown table row", std::move(cells), "<Row>\n", "</Row>\n");
+    auto cells = Block::map("Convert the cells in a row", std::move(cell), names);
+    auto assemble = xml_assembler(cells->contract.outputs, "<Row>\n", "</Row>\n");
+    Graph graph{{{"cells", cells}, {"assemble", assemble}}, {}};
+    for (const auto& name : names) {
+        graph.connections.push_back({{"", name}, {"cells", name}});
+        graph.connections.push_back({{"cells", name}, {"assemble", name}});
+    }
+    graph.connections.push_back({{"assemble", "xml"}, {"", "xml"}});
+    auto row = Block::composite("Render the row", {cells->contract.inputs, assemble->contract.outputs}, std::move(graph));
+    return work_template("Convert Markdown table row", "formewright.table-row", std::move(row), std::move(defaults));
+}
+
+peachpup::runtime::BlockPtr table_row(const peachpup::runtime::BlockPtr& prototype,
+                                     const std::vector<std::string>& row) {
+    using namespace peachpup::runtime;
+    Signals changes;
+    const auto& slots = inspect(*prototype, {"parameters"}).contract.outputs;
+    for (std::size_t i = 0; i < row.size(); ++i) {
+        changes.emplace(slots.at(i).name, Value{std::string(trim(row[i]))});
+    }
+    return bind_work(prototype, changes);
 }
 
 struct Caption {
@@ -346,8 +365,10 @@ std::optional<ParsedBlock> table(std::span<const std::string_view> lines) {
     const bool sized_columns = width + count + 1 > reference_columns;
     using namespace peachpup::runtime;
     std::vector<BlockPtr> column_blocks;
+    static const auto column_template = Block::values("Column",
+        {{"alignment", Value{std::string{}}}, {"width", Value{std::string{}}}}, "formewright.column");
     for (const auto& column : specification) {
-        column_blocks.push_back(Block::values("Column", {
+        column_blocks.push_back(column_template->with_values({
             {"alignment", Value{std::string(column.alignment)}},
             {"width", Value{sized_columns ? ratio(column.weight, total_weight) : "0"}}}));
     }
@@ -360,7 +381,10 @@ std::optional<ParsedBlock> table(std::span<const std::string_view> lines) {
         }
         row_blocks.push_back(Block::values("Table row inline slots", std::move(cells)));
     }
-    return ParsedBlock{Block::values("Table", {
+    static const auto table_template = Block::values("Table", {
+        {"caption", Value{std::string{}}}, {"columns", Value{Block::values("Columns", {})}},
+        {"rows", Value{Block::values("Rows", {})}}}, "formewright.table");
+    return ParsedBlock{table_template->with_values({
         {"caption", Value{label ? std::move(label->text) : std::string{}}},
         {"columns", Value{draft_children("Columns", std::move(column_blocks))}},
         {"rows", Value{draft_children("Rows", std::move(row_blocks))}}}), consumed};
@@ -389,10 +413,11 @@ std::string table_xml(const peachpup::runtime::BlockPtr& table, const References
         rows.push_back(collected_text(std::get<BlockPtr>(std::get<Value>(row.signal))));
     }
     const auto count = columns.size();
+    const auto prototype = table_row_template(count, references);
     auto batch = agent_batch("Convert Markdown table rows", "Allocate Markdown rows and cells",
-        [&rows = std::as_const(rows), &references, count](const Value& item) {
+        [&rows = std::as_const(rows), prototype](const Value& item) {
             const auto index = static_cast<std::size_t>(std::get<std::int64_t>(item));
-            return table_row(rows.at(index), count, references);
+            return table_row(prototype, rows.at(index));
         });
     std::vector<Element> items{{"header", Value{std::int64_t{0}}}};
     items.reserve(rows.size());
@@ -482,7 +507,15 @@ std::optional<ParsedBlock> list(std::span<const std::string_view> lines, const N
     for (const auto& item : items) {
         item_blocks.push_back(parse(item, !loose));
     }
-    return ParsedBlock{Block::values(first->delimiter == Delimiter::Bullet ? "Bullet list" : "Ordered list", {
+    auto list_template = [](std::string name, std::string type) {
+        return Block::values(std::move(name), {{"start", Value{std::string{}}},
+            {"delimiter", Value{std::string{}}}, {"items", Value{Block::values("List items", {})}}},
+            std::move(type));
+    };
+    static const auto bullet = list_template("Bullet list", "formewright.bullet-list");
+    static const auto ordered = list_template("Ordered list", "formewright.ordered-list");
+    const auto& prototype = first->delimiter == Delimiter::Bullet ? bullet : ordered;
+    return ParsedBlock{prototype->with_values({
         {"start", Value{std::to_string(first->start)}},
         {"delimiter", Value{std::string(delimiter_name(first->delimiter))}},
         {"items", Value{draft_children("List items", std::move(item_blocks))}}}), consumed};

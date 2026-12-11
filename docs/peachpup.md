@@ -8,7 +8,7 @@ Use CMake 3.23 or newer, GNU Make, a C++20 compiler, JDK 17 or newer, and the to
 
 ```sh
 git clone https://github.com/watkipet/peachpup.runtime.git ../peachpup.runtime
-git -C ../peachpup.runtime checkout 57d42c7a8c936135d0b30c2bbb6886e980eacc20
+git -C ../peachpup.runtime checkout 61be7b3ba97a2f22f088f841e458e88e7ae53b63
 
 cmake -S . -B build -G "Unix Makefiles" \
   -DFORMEWRIGHT_SAXON_JAR=/path/to/saxon/saxon-he-12.10.jar \
@@ -67,13 +67,13 @@ build/formewright markdown-draft tests/fixture/content.md
 build/formewright --inspect --reader=peachpup prepare parse convert body
 ```
 
-The native body reader classifies reference definitions first. Draft construction and reference indexing can then run independently. The draft is an ordinary PeachPup block with children for headings, paragraphs, lists, code, quotes, and tables. It exposes raw Markdown in named inline fields and table cell slots. The XML stage reads immutable draft fields directly, takes the completed reference index, interprets inline slots, and assigns heading IDs in source order. The `markdown-draft` command reads the draft output directly, before XML rendering. Front matter follows its own conversion path.
+The native body reader classifies reference definitions first. Draft construction and reference indexing can then run independently. The draft is an ordinary PeachPup block with children for headings, paragraphs, lists, code, quotes, and tables. It exposes raw Markdown in named inline fields and table cell slots. The XML stage reads immutable draft fields directly, takes the completed reference index, interprets inline slots, and assigns heading IDs in source order. The `markdown-draft` command reads the draft output directly, before XML rendering. Source lines, headings, paragraphs, and reference definitions specialize ordinary block templates. Front matter follows its own conversion path, using a shared scalar template.
 
 ## Agent-created block collections
 
-The asset discovery block emits a block with one named child per SVG path. A deterministic agent creates one copy block per path and emits a collection block containing those copy blocks as named children. The execution block submits that collection to PeachPup, which chooses how to schedule its members. Use `formewright --inspect prepare stage-assets batch` to see those stages. The publication includes the realized `asset-copy.mmd` graph when there are assets to copy.
+The asset discovery block emits a block with one named child per SVG path. An ordinary factory specializes an SVG-copy template with the source path for each task. A deterministic agent creates one copy block per path and emits a collection block containing those copy blocks as named children. The execution block submits that collection to PeachPup, which chooses how to schedule its members. Use `formewright --inspect prepare stage-assets batch` to see those stages. The publication includes the realized `asset-copy.mmd` graph when there are assets to copy.
 
-The native Markdown reader allocates a composite for each pipe-table row, including the header. Each row contains a block per cell and an assembler that joins cell XML in column order. Rows and cells share PeachPup’s scheduler. The blocks read the classified table input and reference definitions, and the result block exposes XML rows in source order.
+The native Markdown reader allocates a composite for each pipe-table row, including the header. Each row specializes the same template by replacing its stored cell text. The cell conversion graph and XML assembler stay shared. The assembler joins cells in column order. Rows and cells share PeachPup’s scheduler. The blocks read the classified table input and reference definitions, and the result block exposes XML rows in source order.
 
 Front matter has a separate scan, execution, and assembly graph. The scan allocates one block per field and one child per item in each flat list. Workers convert these independent values, then assembly emits entries in key order and list items in source order. Use `formewright --inspect --reader=peachpup prepare parse convert metadata` to inspect the stages.
 

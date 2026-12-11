@@ -50,6 +50,13 @@ std::string code_xml(std::string_view text, const Attributes& attrs = {}) {
     return "<CodeBlock" + attribute_xml(attrs) + ">" + escape_text(text) + "</CodeBlock>\n";
 }
 
+BlockPtr code_draft(std::string code, std::string_view language = {}, std::string_view attributes = {}) {
+    static const auto prototype = Block::values("Code block", {{"text", Value{std::string{}}},
+        {"language", Value{std::string{}}}, {"attributes", Value{std::string{}}}}, "formewright.code");
+    return prototype->with_values({{"text", Value{std::move(code)}},
+        {"language", Value{std::string(language)}}, {"attributes", Value{std::string(attributes)}}});
+}
+
 ParsedBlock fenced_code(std::span<const std::string_view> lines, const Fence& open) {
     auto info = open.info;
     std::string_view language;
@@ -64,8 +71,7 @@ ParsedBlock fenced_code(std::span<const std::string_view> lines, const Fence& op
     std::string code;
     for (std::size_t i = 1; i < lines.size(); ++i) {
         if (closes(open, lines[i])) {
-            return {Block::values("Code block", {{"text", Value{std::move(code)}},
-                {"language", Value{std::string(language)}}, {"attributes", Value{std::string(info)}}}), i + 1};
+            return {code_draft(std::move(code), language, info), i + 1};
         }
         if (i > 1) {
             code += '\n';
@@ -104,8 +110,7 @@ ParsedBlock indented_code(std::span<const std::string_view> lines) {
             break;
         }
     }
-    return {Block::values("Code block", {{"text", Value{std::move(code)}},
-        {"language", Value{std::string{}}}, {"attributes", Value{std::string{}}}}), i};
+    return {code_draft(std::move(code)), i};
 }
 
 std::optional<std::string> figure(std::string_view paragraph, const References& refs) {
@@ -252,10 +257,12 @@ BlockPtr reference_definitions(std::string_view text) {
             if (auto opening = fence(line)) {
                 open = opening;
             } else if (auto def = reference_definition(line)) {
-                definitions.push_back(Block::values("Reference definition", {
+                static const auto prototype = Block::values("Reference definition", {
+                    {"offset", Value{std::int64_t{0}}}, {"key", Value{std::string{}}},
+                    {"target", Value{std::string{}}}}, "formewright.reference-definition");
+                definitions.push_back(prototype->with_values({
                     {"offset", Value{static_cast<std::int64_t>(line.data() - text.data())}},
-                    {"key", Value{std::move(def->key)}},
-                    {"target", Value{std::string(def->target)}}}));
+                    {"key", Value{std::move(def->key)}}, {"target", Value{std::string(def->target)}}}));
             } else {
                 boundary = atx_heading(line).has_value();
             }
@@ -319,7 +326,9 @@ private:
                 text = trim(text.substr(0, close + 1));
             }
         }
-        return {Block::values("Heading", {{"inline-source", Value{std::string(text)}},
+        static const auto prototype = Block::values("Heading", {{"inline-source", Value{std::string{}}},
+            {"level", Value{std::int64_t{1}}}, {"attributes", Value{std::string{}}}}, "formewright.heading");
+        return {prototype->with_values({{"inline-source", Value{std::string(text)}},
             {"level", Value{static_cast<std::int64_t>(header.level)}},
             {"attributes", Value{std::string(attributes)}}}), consumed};
     }
@@ -344,7 +353,8 @@ private:
             return indented_code(lines);
         }
         if (horizontal_rule(line)) {
-            return {Block::values("Horizontal rule", {}), 1};
+            static const auto rule = Block::values("Horizontal rule", {}, "formewright.rule");
+            return {rule, 1};
         }
         if (block_line(line).starts_with('>')) {
             std::string quote;
@@ -360,7 +370,9 @@ private:
                 quote += content;
                 quote += '\n';
             }
-            return {Block::values("Block quote", {{"body", Value{parse(quote, false, depth + 1)}}}), i};
+            static const auto prototype = Block::values("Block quote",
+                {{"body", Value{Block::values("Empty body", {})}}}, "formewright.quote");
+            return {prototype->with_values({{"body", Value{parse(quote, false, depth + 1)}}}), i};
         }
         if (auto items = list(lines, [&](std::string_view item, bool tight) {
                 return parse(item, tight, depth + 1);
@@ -378,8 +390,11 @@ private:
             paragraph += '\n';
             paragraph += block_line(lines[i]);
         }
-        return {Block::values(plain ? "Plain" : "Paragraph",
-            {{"inline-source", Value{std::move(paragraph)}}}), i};
+        static const auto text_template = Block::values("Paragraph", {{"inline-source", Value{std::string{}}}},
+                                                        "formewright.paragraph");
+        static const auto list_template = Block::values("Plain", {{"inline-source", Value{std::string{}}}},
+                                                        "formewright.plain");
+        return {(plain ? list_template : text_template)->with_values({{"inline-source", Value{std::move(paragraph)}}}), i};
     }
 };
 

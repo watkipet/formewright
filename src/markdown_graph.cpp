@@ -35,16 +35,9 @@ BlockPtr draft_children(std::string name, std::vector<BlockPtr> children) {
     return Block::values(std::move(name), std::move(entries));
 }
 
-BlockPtr xml_group(std::string name, std::vector<Child> fragments,
-                   std::string prefix, std::string suffix) {
-    Graph graph{std::move(fragments), {}};
-    std::vector<Port> inputs;
-    for (const auto& child : graph.children) {
-        inputs.push_back({child.name, Type::text});
-        graph.connections.push_back({{child.name, "xml"}, {"assemble", child.name}});
-    }
+BlockPtr xml_assembler(std::vector<Port> inputs, std::string prefix, std::string suffix) {
     const Contract contract{inputs, {{"xml", Type::text}}};
-    auto assemble = Block::primitive("Concatenate XML fragments", contract,
+    return Block::primitive("Concatenate XML fragments", contract,
         [inputs = std::move(inputs), prefix = std::move(prefix), suffix = std::move(suffix)](const Signals& in) {
             auto xml = prefix;
             for (const auto& input : inputs) {
@@ -53,6 +46,17 @@ BlockPtr xml_group(std::string name, std::vector<Child> fragments,
             xml += suffix;
             return Signals{{"xml", Value{std::move(xml)}}};
         });
+}
+
+BlockPtr xml_group(std::string name, std::vector<Child> fragments,
+                   std::string prefix, std::string suffix) {
+    Graph graph{std::move(fragments), {}};
+    std::vector<Port> inputs;
+    for (const auto& child : graph.children) {
+        inputs.push_back({child.name, Type::text});
+        graph.connections.push_back({{child.name, "xml"}, {"assemble", child.name}});
+    }
+    auto assemble = xml_assembler(std::move(inputs), std::move(prefix), std::move(suffix));
     graph.children.push_back({"assemble", std::move(assemble)});
     graph.connections.push_back({{"assemble", "xml"}, {"", "xml"}});
     return Block::composite(std::move(name), {{}, {{"xml", Type::text}}}, std::move(graph));
