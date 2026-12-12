@@ -73,6 +73,8 @@ add_custom_target(formewright_graph_assets
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different
     "${CMAKE_CURRENT_SOURCE_DIR}/graphs/application.ppgraph" "$<TARGET_FILE_DIR:formewright>"
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+    "${CMAKE_CURRENT_SOURCE_DIR}/graphs/fixed-publication.ppgraph" "$<TARGET_FILE_DIR:formewright>"
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different
     "$<TARGET_FILE:peachpup_graph_text>" "$<TARGET_FILE_DIR:formewright>"
   DEPENDS peachpup_graph_text
   VERBATIM)
@@ -95,4 +97,9 @@ if(BUILD_TESTING)
       "-DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixture"
       "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/markdown ast test"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/markdown_ast.cmake")
+  add_test(NAME formewright.publish-fixed
+    COMMAND "${CMAKE_COMMAND}" "-DBINARY=$<TARGET_FILE:formewright>"
+      "-DPDFTOTEXT=${FORMEWRIGHT_PDFTOTEXT}"
+      "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/fixed publication test"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/publish_fixed.cmake")
 endif()

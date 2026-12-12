@@ -118,8 +118,8 @@ void saxon(const std::string& input, const char* stylesheet, const fs::path& out
     run_process(args);
 }
 
-BlockPtr pdf_renderer(const fs::path& work, const char* filename) {
-    return stage("Render XSL-FO with Apache FOP", text_ports({"fo"}), "pdf",
+BlockPtr pdf_renderer(const fs::path& work, const char* filename, bool fixed = false) {
+    return stage("Render XSL-FO with Apache FOP", fixed ? text_ports({"fo", "fonts"}) : text_ports({"fo"}), "pdf",
         work / filename, [](const Paths& in, const fs::path& out) {
             const fs::path home = path_from_utf8(tools::fop);
 #ifdef _WIN32
@@ -128,9 +128,13 @@ BlockPtr pdf_renderer(const fs::path& work, const char* filename) {
             constexpr char separator = ':';
 #endif
             const auto classpath = utf8(home / "build" / "*") + separator + utf8(home / "lib" / "*");
-            run_process({tools::java, "-Djava.awt.headless=true", "-Duser.timezone=UTC",
+            std::vector<std::string> args{tools::java, "-Djava.awt.headless=true", "-Duser.timezone=UTC",
                          "-Duser.language=en", "-Duser.country=US", "-cp", classpath,
-                         tools::fop_renderer, in.at("fo"), utf8(out), tools::unicode_font});
+                         tools::fop_renderer, in.at("fo"), utf8(out), tools::unicode_font};
+            if (const auto fonts = in.find("fonts"); fonts != in.end() && !fonts->second.empty()) {
+                args.push_back(fonts->second);
+            }
+            run_process(args);
         });
 }
 
@@ -186,6 +190,39 @@ BlockPtr asset_node(std::string_view key, const fs::path& work) {
 } // namespace
 
 BlockPtr publishing_node(std::string_view key, const fs::path& work) {
+    if (key == "fixed.assets") {
+        return stage("Stage local artwork", text_ports({"assets"}), "assets", work / "assets",
+            [](const Paths& in, const fs::path& out) {
+                fs::create_directory(out);
+                for (const auto& entry : fs::directory_iterator(path_from_utf8(in.at("assets")))) {
+                    const auto extension = entry.path().extension();
+                    if (entry.symlink_status().type() == fs::file_type::regular &&
+                        (extension == ".png" || extension == ".jpg" || extension == ".jpeg")) {
+                        fs::copy_file(entry.path(), out / entry.path().filename());
+                    }
+                }
+            });
+    }
+    if (key == "fixed.assemble") {
+        return stage("Validate and assemble fixed pages", text_ports({"layout", "style", "content", "assets"}),
+            "document", work / "publication.xml", [](const Paths& in, const fs::path& out) {
+                saxon(in.at("layout"), "fixed-assemble.xsl", out,
+                      {"content-uri=" + file_uri(path_from_utf8(in.at("content"))),
+                       "style-uri=" + file_uri(path_from_utf8(in.at("style"))),
+                       "asset-uri=" + file_uri(path_from_utf8(in.at("assets"))) + "/"});
+            });
+    }
+    if (key == "fixed.html") {
+        return stage("Render fixed pages as HTML", text_ports({"document"}), "html", work / "index.html",
+            [](const Paths& in, const fs::path& out) { saxon(in.at("document"), "fixed-html.xsl", out); });
+    }
+    if (key == "fixed.fo") {
+        return stage("Render fixed pages as XSL-FO", text_ports({"document"}), "fo", work / "direct.fo",
+            [](const Paths& in, const fs::path& out) { saxon(in.at("document"), "fixed-fo.xsl", out); });
+    }
+    if (key == "fixed.pdf") {
+        return pdf_renderer(work, "direct.pdf", true);
+    }
     if (key.starts_with("assets.")) {
         return asset_node(key, work);
     }
