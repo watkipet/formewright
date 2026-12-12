@@ -1,28 +1,36 @@
-PEACHPUP-GRAPH 2 2 0 148
+PEACHPUP-GRAPH 2 2 0 155
 
 block "Formewright application" functional 0 0 0 1 0 0 ""
-inputs 4
-"markdown" text
+inputs 5
+"content" text
+"fonts" text
 "assets" text
 "layout" text
 "style" text
-outputs 6
+outputs 9
+"layout-mode" text
+"fixed-html" text
+"fixed-direct" text
 "html" text
 "direct" text
 "docbook" text
 "report" text
 "ast" text
 "draft" block
-children 3
+children 5
+"layout-mode" 154
+"fixed" 148
 "publication" 1
 "markdown" 2
 "draft" 3
-connections 12
-"" "markdown" "markdown" "markdown"
+connections 21
+"" "layout" "layout-mode" "layout"
+"layout-mode" "mode" "" "layout-mode"
+"" "content" "markdown" "markdown"
 "markdown" "ast" "" "ast"
-"" "markdown" "draft" "markdown"
+"" "content" "draft" "markdown"
 "draft" "draft" "" "draft"
-"" "markdown" "publication" "markdown"
+"" "content" "publication" "markdown"
 "" "assets" "publication" "assets"
 "" "layout" "publication" "layout"
 "" "style" "publication" "style"
@@ -30,6 +38,13 @@ connections 12
 "publication" "direct" "" "direct"
 "publication" "docbook" "" "docbook"
 "publication" "report" "" "report"
+"" "content" "fixed" "content"
+"" "layout" "fixed" "layout"
+"" "style" "fixed" "style"
+"" "assets" "fixed" "assets"
+"" "fonts" "fixed" "fonts"
+"fixed" "html" "" "fixed-html"
+"fixed" "direct" "" "fixed-direct"
 
 block "Formewright publication" functional 0 0 0 1 0 0 ""
 inputs 4
@@ -1450,3 +1465,78 @@ constant block 146
 inputs 0
 outputs 1
 "block" block
+
+block "Fixed publication" functional 0 0 0 1 0 0 ""
+inputs 5
+"content" text
+"layout" text
+"style" text
+"assets" text
+"fonts" text
+outputs 2
+"html" text
+"direct" text
+children 5
+"stage-art" 149
+"assemble" 150
+"html" 151
+"fo" 152
+"pdf" 153
+connections 11
+"" "assets" "stage-art" "assets"
+"" "content" "assemble" "content"
+"" "layout" "assemble" "layout"
+"" "style" "assemble" "style"
+"stage-art" "assets" "assemble" "assets"
+"assemble" "document" "html" "document"
+"assemble" "document" "fo" "document"
+"fo" "fo" "pdf" "fo"
+"" "fonts" "pdf" "fonts"
+"html" "html" "" "html"
+"pdf" "pdf" "" "direct"
+
+block "Stage local artwork" functional 1 0 1 0 0 0 ""
+inputs 1
+"assets" text
+outputs 1
+"assets" text
+binding "formewright.fixed.assets" 1 ""
+
+block "Validate and assemble fixed pages" functional 1 0 1 0 0 0 ""
+inputs 4
+"layout" text
+"style" text
+"content" text
+"assets" text
+outputs 1
+"document" text
+binding "formewright.fixed.assemble" 1 ""
+
+block "Render fixed pages as HTML" functional 1 0 1 0 0 0 ""
+inputs 1
+"document" text
+outputs 1
+"html" text
+binding "formewright.fixed.html" 1 ""
+
+block "Render fixed pages as XSL-FO" functional 1 0 1 0 0 0 ""
+inputs 1
+"document" text
+outputs 1
+"fo" text
+binding "formewright.fixed.fo" 1 ""
+
+block "Render XSL-FO with Apache FOP" functional 1 0 1 0 0 0 ""
+inputs 2
+"fo" text
+"fonts" text
+outputs 1
+"pdf" text
+binding "formewright.fixed.pdf" 1 ""
+
+block "Read publication layout mode" functional 1 0 1 0 0 0 ""
+inputs 1
+"layout" text
+outputs 1
+"mode" text
+binding "formewright.layout.mode" 1 ""

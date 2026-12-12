@@ -31,7 +31,7 @@ The saved graph wires composite factories into the Markdown line reader, the YAM
 
 Reference classification and draft parsing receive ordinary blocks containing the saved factories for reference definitions, headings, paragraphs, plain list-item text, code, quotes, lists, tables, and columns. Native leaves recognize the syntax and pass the parsed fields to the relevant factory. The number of list items, table cells, and other collection members depends on the input.
 
-The fixed-page publication graph takes positioned text, page layout, style, and artwork as inputs. It validates and assembles them before a shared SVG transformation emits pages for HTML and XSL-FO. PDF production uses the same Apache FOP leaf as the reflowed graph, with optional explicit font mappings.
+The application graph contains both reflow and fixed-page publication branches. The `publish` command reads the graph's layout-mode output before requesting the matching publication outputs. The fixed branch takes positioned text, page layout, style, and artwork. It validates and assembles them before a shared SVG transformation emits pages for HTML and XSL-FO. PDF production uses the same Apache FOP leaf implementation as the reflow branch, with optional explicit font mappings.
 
 ## Proposed publication structure
 

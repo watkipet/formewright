@@ -23,7 +23,7 @@
       or not(matches($style/@body-size-pt, '^([8-9]|1[0-8])$'))">
       <xsl:message terminate="yes">Unsupported style. See the fixture style.xml for the supported fields.</xsl:message>
     </xsl:if>
-    <xsl:if test="not($layout) or $layout/@* or count($layout/page) ne 1
+    <xsl:if test="not($layout) or $layout/@*[not(name() = 'mode' and . = 'flow')] or count($layout/page) ne 1
       or $layout/*[not(self::page or self::figure)] or $layout/*/*
       or count($layout/page/@*) ne 3
       or (some $a in ($layout/page/@width-mm, $layout/page/@height-mm, $layout/page/@margin-mm)

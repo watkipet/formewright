@@ -31,11 +31,12 @@ build/formewright publish tests/fixture/content.md tests/fixture/layout.xml \
 
 ```sh
 build/formewright --web
+build/formewright --web fixed
 build/formewright publish --web tests/fixture/content.md tests/fixture/layout.xml \
   tests/fixture/style.xml tests/fixture/assets build/example
 ```
 
-The viewer shows the publication graph. Search for a block or double-click a card to drill into its children. Select a block to inspect its ports and connections. Drag the graph to pan and use the controls to zoom or fit the view. The publishing command starts the viewer before execution and leaves it available after a successful publication. Press Ctrl+C to stop serving. Use `--web-no-open` to print the loopback URL and open it yourself.
+Run `--web` on its own to browse the application graph, including its reflow and fixed-page branches, without publishing. Add a child path to open a subtree directly. The terminal commands `--inspect` and `--mermaid` accept the same paths. Search for a block or double-click a card to drill into its children. Select a block to inspect its ports and connections. Drag the graph to pan and use the controls to zoom or fit the view. The publishing command starts the viewer before execution and leaves it available after a successful publication. Press Ctrl+C to stop serving. Use `--web-no-open` to print the loopback URL and open it yourself.
 
 Search for **Make a Markdown line block**, **Make a metadata scalar block**, or **Make an SVG copy block**. Open a match to see the template wired into **Modify block properties**. Select the template and choose **Open stored block** to inspect its contract and, where present, its parameters and operation. Each factory is part of the saved graph. Individual SVG copy tasks for a publication appear in the generated `asset-copy.mmd`.
 
@@ -90,15 +91,15 @@ Front matter has a separate scan, execution, and assembly graph. The scan alloca
 
 ## Publish a fixed-page edition
 
-Use the fixed-page text, layout, and style XML from the edition. The layout declares page geometry in points, text placements, and SVG drawing elements. JPEG and PNG artwork under `assets/` is staged with the publication.
+Use `publish` for either kind of edition. A layout with `mode="fixed"` selects the fixed-page branch, which expects text, layout, and style XML. A layout with `mode="flow"`, or with no mode attribute, selects the Markdown branch. Fixed layouts declare page geometry in points, text placements, and SVG drawing elements. JPEG and PNG artwork under `assets/` is staged with the publication.
 
 ```sh
-build/formewright --inspect-fixed
-build/formewright publish-fixed --fonts=style/fop.xml \
+build/formewright --inspect fixed
+build/formewright publish --fonts=style/fop.xml \
   content/text.xml layout/layout.xml style/style.xml assets build/fixed-edition
 ```
 
-The saved [fixed publication graph](../graphs/fixed-publication.ppgraph) renders SVG pages in HTML and XSL-FO pages in `direct.pdf`. The optional font map reads local FOP `font` and `font-triplet` entries when matching the original edition requires specific fonts. The fixed-page edition has one PDF path. Use the [comparison skill](../skills/formewright-publication-comparison/SKILL.md) to verify it against the original and an earlier Formewright build.
+The `fixed` branch of the [application graph](../graphs/application.ppgraph) renders SVG pages in HTML and XSL-FO pages in `direct.pdf`. The optional font map reads local FOP `font` and `font-triplet` entries when matching the original edition requires specific fonts. The fixed-page edition has one PDF path. Use the [comparison skill](../skills/formewright-publication-comparison/SKILL.md) to verify it against the original and an earlier Formewright build.
 - Refer to SVGs as `assets/filename.svg`. A Mermaid fence needs a unique ID and caption. For example, use `{.mermaid #workflow caption="Publishing workflow"}` on the opening fence. The publisher uses a checked-in `assets/workflow.svg` when present. To render missing diagrams from their source, configure both `FORMEWRIGHT_MERMAID_NODE` and `FORMEWRIGHT_MERMAID_JS` with an installed Node executable and Mermaid CLI entry point. Install Chromium ahead of time and set `PUPPETEER_EXECUTABLE_PATH` when using an existing browser. The fixture's pre-rendered mode has no browser requirement.
 
 ## Toolchain and verification

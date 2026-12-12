@@ -18,7 +18,13 @@ set(layout [=[
 </layout>
 ]=])
 file(WRITE "${work}/layout.xml" "${layout}")
-execute_process(COMMAND "${BINARY}" publish-fixed "${work}/content.xml" "${work}/layout.xml"
+execute_process(COMMAND "${BINARY}" --inspect fixed assemble
+  RESULT_VARIABLE status OUTPUT_VARIABLE view ERROR_VARIABLE diagnostic)
+if(NOT status STREQUAL "0" OR NOT view MATCHES "Validate and assemble fixed pages" OR view MATCHES "Read Markdown")
+  message(FATAL_ERROR "Fixed assembly inspection failed: ${view}\n${diagnostic}")
+endif()
+
+execute_process(COMMAND "${BINARY}" publish --reader=peachpup "${work}/content.xml" "${work}/layout.xml"
   "${work}/style.xml" "${work}/assets" "${work}/published"
   RESULT_VARIABLE status ERROR_VARIABLE diagnostic)
 if(NOT status STREQUAL "0")
@@ -38,10 +44,19 @@ endif()
 
 string(REPLACE "<svg:path" "<svg:script>throw 1</svg:script><svg:path" invalid "${layout}")
 file(WRITE "${work}/invalid.xml" "${invalid}")
-execute_process(COMMAND "${BINARY}" publish-fixed "${work}/content.xml" "${work}/invalid.xml"
+execute_process(COMMAND "${BINARY}" publish "${work}/content.xml" "${work}/invalid.xml"
   "${work}/style.xml" "${work}/assets" "${work}/rejected"
   RESULT_VARIABLE status ERROR_VARIABLE diagnostic)
 if(NOT status STREQUAL "1" OR EXISTS "${work}/rejected" OR NOT diagnostic MATCHES "svg:script")
   message(FATAL_ERROR "The fixed publisher must reject scripts and leave no published directory: ${diagnostic}")
+endif()
+
+string(REPLACE "mode=\"fixed\"" "mode=\"other\"" unknown_layout "${layout}")
+file(WRITE "${work}/unknown.xml" "${unknown_layout}")
+execute_process(COMMAND "${BINARY}" publish "${work}/missing-content" "${work}/unknown.xml"
+  "${work}/style.xml" "${work}/assets" "${work}/unknown"
+  RESULT_VARIABLE status ERROR_VARIABLE diagnostic)
+if(NOT status STREQUAL "1" OR EXISTS "${work}/unknown" OR NOT diagnostic MATCHES "Expected a layout element")
+  message(FATAL_ERROR "The publisher must reject an unsupported layout mode before reading content: ${diagnostic}")
 endif()
 file(REMOVE_RECURSE "${work}")
