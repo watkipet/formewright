@@ -13,6 +13,8 @@ peachpup::runtime::BlockPtr work_template(std::string name, std::string type,
     peachpup::runtime::BlockPtr operation, std::vector<peachpup::runtime::Element> defaults);
 peachpup::runtime::BlockPtr bind_work(const peachpup::runtime::BlockPtr& prototype,
                                      const peachpup::runtime::Signals& properties);
+peachpup::runtime::BlockPtr instantiate(const peachpup::runtime::BlockPtr& factory,
+    const peachpup::runtime::Signals& properties, const peachpup::runtime::ExecutionContext& execution);
 std::vector<std::string> collected_text(peachpup::runtime::BlockPtr results);
 
 } // namespace formewright

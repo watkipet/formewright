@@ -27,6 +27,10 @@ Share normalization, identifiers, semantic enrichment, cross-references and asse
 
 The Formewright executable owns the command line and the publication lifecycle. PeachPup’s text codec loads the application hierarchy, contracts, and wiring from the checked-in graph. The project block library supplies native kernels for the graph’s versioned bindings. The shared runtime restores and executes the graph and produces the drill-down views. Agents allocate input-dependent blocks, including the graph of SVG copy tasks, while the application runs. [Build and deployment](peachpup.md)
 
+The saved graph wires composite factories into the Markdown line reader, the YAML metadata scanner, and the SVG copy agent. The reader invokes its factory once per line as it reads. The metadata scanner uses the same scalar factory for top-level scalars and list items. The viewer can inspect these factory definitions and templates before any inputs are read.
+
+Reference classification and draft parsing receive ordinary blocks containing the saved factories for reference definitions, headings, paragraphs, plain list-item text, code, quotes, lists, tables, and columns. Native leaves recognize the syntax and pass the parsed fields to the relevant factory. The number of list items, table cells, and other collection members depends on the input.
+
 ## Proposed publication structure
 
 Separate content/, assets/, layout/, style/ and build output directories. Layout/style XML vocabularies and override precedence remain to be designed. Prefer reusable defaults and explicit overrides. Keep generic transforms separate from publication-specific inputs.

@@ -94,6 +94,7 @@ if(NOT inspect_status STREQUAL "0")
 endif()
 assert_contains("${asset_batch}" "agent.graph -> execute.graph" "Agent emits the collection block directly")
 assert_contains("${asset_batch}" "agent.graph -> output.graph" "Agent exposes the collection block for inspection")
+assert_contains("${asset_batch}" "factory.block -> agent.factory" "Saved graph wires the factory into the agent")
 
 file(READ "${published}/pandoc.xml" ast)
 assert_contains("${ast}" "<Pandoc api-version=" "Pandoc intermediate")

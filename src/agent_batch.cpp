@@ -35,6 +35,15 @@ BlockPtr bind_work(const BlockPtr& prototype, const Signals& properties) {
     return prototype->with_child("parameters", inspect(*prototype, {"parameters"}).with_values(properties));
 }
 
+BlockPtr instantiate(const BlockPtr& factory, const Signals& properties, const ExecutionContext& execution) {
+    auto outputs = execution.evaluate(factory, properties, {"block"});
+    auto& result = outputs.at("block");
+    if (const auto* failure = std::get_if<Failure>(&result)) {
+        throw std::runtime_error(failure->block + ": " + failure->message);
+    }
+    return std::get<BlockPtr>(std::get<Value>(std::move(result)));
+}
+
 std::vector<std::string> collected_text(BlockPtr block) {
     const auto results = read_values(std::move(block));
     std::vector<std::string> values;

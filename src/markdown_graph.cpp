@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "markdown_graph.hpp"
 #include "markdown_syntax.hpp"
+#include "agent_batch.hpp"
 
 namespace formewright::markdown {
 using namespace peachpup::runtime;
@@ -24,6 +25,10 @@ const DraftFields& draft_fields(const BlockPtr& record) {
         return *fields;
     }
     throw std::invalid_argument("expected a Markdown draft record");
+}
+
+BlockPtr DraftFactories::make(const char* kind, const Signals& properties) const {
+    return instantiate(field<BlockPtr>(draft_fields(definitions), kind), properties, execution);
 }
 
 BlockPtr draft_children(std::string name, std::vector<BlockPtr> children) {

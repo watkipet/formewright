@@ -37,6 +37,13 @@ struct Image {
 using References = std::map<std::string, LinkTarget, std::less<>>;
 using NestedParser = std::function<peachpup::runtime::BlockPtr(std::string_view, bool plain)>;
 
+struct DraftFactories {
+    const peachpup::runtime::BlockPtr& definitions;
+    const peachpup::runtime::ExecutionContext& execution;
+
+    peachpup::runtime::BlockPtr make(const char* kind, const peachpup::runtime::Signals& properties) const;
+};
+
 struct ParsedBlock {
     peachpup::runtime::BlockPtr draft;
     std::size_t consumed;
@@ -55,12 +62,12 @@ std::optional<Image> image(std::string_view text, const References& references =
 std::string inline_xml(std::string_view text, const References& references = {});
 std::string inline_text(std::string_view text, const References& references = {});
 
-std::optional<ParsedBlock> table(std::span<const std::string_view> lines);
+std::optional<ParsedBlock> table(std::span<const std::string_view> lines, const DraftFactories& factories);
 std::string table_xml(const peachpup::runtime::BlockPtr& table, const References& references,
                       const peachpup::runtime::ExecutionContext& execution);
 bool starts_list(std::string_view line);
 std::optional<ParsedBlock> list(std::span<const std::string_view> lines,
-                                const NestedParser& parse);
+                                const NestedParser& parse, const DraftFactories& factories);
 
 std::string normalize_source(std::string_view text);
 std::pair<std::string_view, std::string_view> front_matter(std::string_view source);
