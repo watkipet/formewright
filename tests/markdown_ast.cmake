@@ -285,6 +285,8 @@ foreach(view IN ITEMS inspect mermaid)
         "front-matter [" "metadata [" "body [" "assemble ["
         "allocate.fields -> execute.graph" "execute.results -> assemble.results"
         "allocate.lines -> assemble.lines" "allocate.lines -> output.lines"
+        "factory.block -> allocate.factory"
+        "factories.block -> classify.factories" "factories.block -> draft.factories"
         "classify.definitions -> draft.definitions" "classify.definitions -> index.definitions"
         "draft.draft -> render.draft" "index.references -> render.references")
       assert_contains("${peachpup_graph}" "${expected}" "Markdown block drill-down")

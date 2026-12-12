@@ -125,18 +125,6 @@ std::vector<std::string_view> flow_items(std::string_view source, std::size_t li
     return items;
 }
 
-BlockPtr scalar_block(std::string_view source, std::size_t line) {
-    static const auto prototype = work_template("Convert metadata scalar", "formewright.metadata-scalar",
-        Block::primitive("Render a metadata value",
-            {{{"source", Type::text}, {"line", Type::integer}}, {{"xml", Type::text}}},
-            [](const Signals& in) {
-                return Signals{{"xml", Value{scalar(field<std::string>(in, "source"),
-                    static_cast<std::size_t>(field<std::int64_t>(in, "line")))}}};
-            }), {{"source", Value{std::string{}}}, {"line", Value{std::int64_t{0}}}});
-    return bind_work(prototype, {{"source", Value{std::string(source)}},
-                                 {"line", Value{static_cast<std::int64_t>(line)}}});
-}
-
 } // namespace
 
 std::pair<std::string_view, std::string_view> front_matter(std::string_view source) {
@@ -166,10 +154,14 @@ std::pair<std::string_view, std::string_view> front_matter(std::string_view sour
 
 namespace {
 
-BlockPtr allocate_metadata(std::string_view source) {
+BlockPtr allocate_metadata(std::string_view source, const BlockPtr& factory, const ExecutionContext& execution) {
     std::vector<Child> entries;
     std::set<std::string, std::less<>> keys;
     const auto lines = split_lines(source);
+    auto make_scalar = [&](std::string_view value, std::size_t line) {
+        return instantiate(factory, {{"source", Value{std::string(value)}},
+                                     {"line", Value{static_cast<std::int64_t>(line)}}}, execution);
+    };
     for (std::size_t i = 0; i < lines.size();) {
         const auto line = lines[i];
         const auto pos = i++;
@@ -187,7 +179,7 @@ BlockPtr allocate_metadata(std::string_view source) {
         auto value = trim(line.substr(colon + 1));
         std::vector<Child> items;
         auto add_item = [&](std::string_view item, std::size_t line_number) {
-            items.push_back({"item-" + std::to_string(items.size() + 1), scalar_block(item, line_number)});
+            items.push_back({"item-" + std::to_string(items.size() + 1), make_scalar(item, line_number)});
         };
         BlockPtr entry;
         if (value.empty() && i < lines.size() && trim(lines[i]).starts_with("- ")) {
@@ -202,7 +194,7 @@ BlockPtr allocate_metadata(std::string_view source) {
             }
             entry = xml_group("Convert metadata list", std::move(items), "<MetaList>", "</MetaList>");
         } else {
-            entry = scalar_block(value, pos);
+            entry = make_scalar(value, pos);
         }
         if (!keys.insert(key).second) {
             throw metadata_error("duplicate name " + key, pos);
@@ -217,9 +209,19 @@ BlockPtr allocate_metadata(std::string_view source) {
 BlockPtr metadata_node(std::string_view key) {
     if (key == "markdown.metadata.allocate") {
         return Block::primitive("Scan YAML and allocate field blocks",
-            {{{"source", Type::text}}, {{"fields", Type::block}}}, [](const Signals& in) {
+            {{{"source", Type::text}, {"factory", Type::block}}, {{"fields", Type::block}}},
+            [](const Signals& in, const ExecutionContext& execution) {
                 const auto& source = std::get<std::string>(std::get<Value>(in.at("source")));
-                return Signals{{"fields", Value{allocate_metadata(source)}}};
+                const auto& factory = std::get<BlockPtr>(std::get<Value>(in.at("factory")));
+                return Signals{{"fields", Value{allocate_metadata(source, factory, execution)}}};
+            });
+    }
+    if (key == "markdown.metadata.scalar") {
+        return Block::primitive("Render a metadata value",
+            {{{"source", Type::text}, {"line", Type::integer}}, {{"xml", Type::text}}},
+            [](const Signals& in) {
+                return Signals{{"xml", Value{scalar(field<std::string>(in, "source"),
+                    static_cast<std::size_t>(field<std::int64_t>(in, "line")))}}};
             });
     }
     if (key == "markdown.metadata.assemble") {

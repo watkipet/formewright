@@ -322,7 +322,7 @@ bool starts_list(std::string_view line) {
     return value && value->indent <= 3;
 }
 
-std::optional<ParsedBlock> table(std::span<const std::string_view> lines) {
+std::optional<ParsedBlock> table(std::span<const std::string_view> lines, const DraftFactories& factories) {
     auto label = caption(lines, 0);
     const auto first = label ? after_blank(lines, label->end) : 0;
     if (lines.size() - first < 2 || margin(lines[first]).columns > 3 ||
@@ -365,10 +365,8 @@ std::optional<ParsedBlock> table(std::span<const std::string_view> lines) {
     const bool sized_columns = width + count + 1 > reference_columns;
     using namespace peachpup::runtime;
     std::vector<BlockPtr> column_blocks;
-    static const auto column_template = Block::values("Column",
-        {{"alignment", Value{std::string{}}}, {"width", Value{std::string{}}}}, "formewright.column");
     for (const auto& column : specification) {
-        column_blocks.push_back(column_template->with_values({
+        column_blocks.push_back(factories.make("column", {
             {"alignment", Value{std::string(column.alignment)}},
             {"width", Value{sized_columns ? ratio(column.weight, total_weight) : "0"}}}));
     }
@@ -381,10 +379,7 @@ std::optional<ParsedBlock> table(std::span<const std::string_view> lines) {
         }
         row_blocks.push_back(Block::values("Table row inline slots", std::move(cells)));
     }
-    static const auto table_template = Block::values("Table", {
-        {"caption", Value{std::string{}}}, {"columns", Value{Block::values("Columns", {})}},
-        {"rows", Value{Block::values("Rows", {})}}}, "formewright.table");
-    return ParsedBlock{table_template->with_values({
+    return ParsedBlock{factories.make("table", {
         {"caption", Value{label ? std::move(label->text) : std::string{}}},
         {"columns", Value{draft_children("Columns", std::move(column_blocks))}},
         {"rows", Value{draft_children("Rows", std::move(row_blocks))}}}), consumed};
@@ -441,7 +436,8 @@ std::string table_xml(const peachpup::runtime::BlockPtr& table, const References
     return output;
 }
 
-std::optional<ParsedBlock> list(std::span<const std::string_view> lines, const NestedParser& parse) {
+std::optional<ParsedBlock> list(std::span<const std::string_view> lines, const NestedParser& parse,
+                                const DraftFactories& factories) {
     if (lines.empty()) {
         return std::nullopt;
     }
@@ -507,15 +503,8 @@ std::optional<ParsedBlock> list(std::span<const std::string_view> lines, const N
     for (const auto& item : items) {
         item_blocks.push_back(parse(item, !loose));
     }
-    auto list_template = [](std::string name, std::string type) {
-        return Block::values(std::move(name), {{"start", Value{std::string{}}},
-            {"delimiter", Value{std::string{}}}, {"items", Value{Block::values("List items", {})}}},
-            std::move(type));
-    };
-    static const auto bullet = list_template("Bullet list", "formewright.bullet-list");
-    static const auto ordered = list_template("Ordered list", "formewright.ordered-list");
-    const auto& prototype = first->delimiter == Delimiter::Bullet ? bullet : ordered;
-    return ParsedBlock{prototype->with_values({
+    const auto* kind = first->delimiter == Delimiter::Bullet ? "bullet-list" : "ordered-list";
+    return ParsedBlock{factories.make(kind, {
         {"start", Value{std::to_string(first->start)}},
         {"delimiter", Value{std::string(delimiter_name(first->delimiter))}},
         {"items", Value{draft_children("List items", std::move(item_blocks))}}}), consumed};

@@ -80,18 +80,15 @@ BlockPtr stage(std::string name, std::vector<Port> inputs, std::string output,
         });
 }
 
-BlockPtr read_markdown_lines(const std::string& path) {
+BlockPtr read_markdown_lines(const std::string& path, const BlockPtr& factory, const ExecutionContext& execution) {
     std::ifstream file(path_from_utf8(path), std::ios::binary);
     if (!file) {
         throw std::runtime_error("cannot open " + path);
     }
     std::vector<Child> lines;
-    static const auto prototype = Block::constant("Markdown source line", {"bytes", Type::text},
-                                                  Value{std::string{}})
-        ->with_type("formewright.markdown-line");
     auto allocate = [&](std::string bytes) {
         lines.push_back({"line-" + std::to_string(lines.size() + 1),
-                         prototype->with_values({{"bytes", Value{std::move(bytes)}}})});
+                         formewright::instantiate(factory, {{"bytes", Value{std::move(bytes)}}}, execution)});
     };
     std::string line;
     for (char byte; file.get(byte);) {
@@ -162,19 +159,14 @@ BlockPtr asset_node(std::string_view key, const fs::path& work) {
                 return Signals{{"items", Value{Block::values("SVG asset paths", std::move(items))}}};
             });
     }
-    if (key == "assets.agent") {
-        auto copy = Block::primitive("Copy SVG file",
+    if (key == "assets.copy") {
+        return Block::primitive("Copy SVG file",
             {{{"source", Type::text}}, {{"asset", Type::text}}}, [out](const Signals& in) {
                 const auto source = path_from_utf8(std::get<std::string>(std::get<Value>(in.at("source"))));
                 const auto target = out / source.filename();
                 fs::copy_file(source, target);
                 return Signals{{"asset", Value{utf8(target)}}};
             });
-        auto prototype = formewright::work_template("Copy one SVG asset", "formewright.svg-copy",
-            std::move(copy), {{"source", Value{std::string{}}}});
-        auto factory = Block::factory("Make an SVG copy block", std::move(prototype),
-                                      {{"source", Type::text}}, "parameters");
-        return Block::agent("Create an SVG copy block", "Copy SVG assets", std::move(factory));
     }
     if (key == "assets.finish") {
         return Block::primitive("Verify asset copies and export their graph",
@@ -199,9 +191,11 @@ BlockPtr publishing_node(std::string_view key, const fs::path& work) {
     }
     if (key == "markdown.read.allocate") {
         return Block::primitive("Read and allocate Markdown lines",
-            {{{"markdown", Type::text}}, {{"lines", Type::block}}}, [](const Signals& in) {
+            {{{"markdown", Type::text}, {"factory", Type::block}}, {{"lines", Type::block}}},
+            [](const Signals& in, const ExecutionContext& execution) {
                 const auto& path = std::get<std::string>(std::get<Value>(in.at("markdown")));
-                return Signals{{"lines", Value{read_markdown_lines(path)}}};
+                const auto& factory = std::get<BlockPtr>(std::get<Value>(in.at("factory")));
+                return Signals{{"lines", Value{read_markdown_lines(path, factory, execution)}}};
             });
     }
     if (key == "markdown.read.assemble") {

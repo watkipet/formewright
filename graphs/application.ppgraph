@@ -1,6 +1,6 @@
-PEACHPUP-GRAPH 1 1 0 48
+PEACHPUP-GRAPH 2 2 0 148
 
-block "Formewright application" functional 0 0 0 1
+block "Formewright application" functional 0 0 0 1 0 0 ""
 inputs 4
 "markdown" text
 "assets" text
@@ -31,7 +31,7 @@ connections 12
 "publication" "docbook" "" "docbook"
 "publication" "report" "" "report"
 
-block "Formewright publication" functional 0 0 0 1
+block "Formewright publication" functional 0 0 0 1 0 0 ""
 inputs 4
 "markdown" text
 "assets" text
@@ -68,7 +68,7 @@ connections 18
 "docbook" "pdf" "" "docbook"
 "verify" "report" "" "report"
 
-block "Read Markdown into a Pandoc XML AST" functional 1 0 1 1
+block "Read Markdown into a Pandoc XML AST" functional 1 0 1 1 0 0 ""
 inputs 1
 "markdown" text
 outputs 1
@@ -84,7 +84,7 @@ connections 4
 "convert" "xml" "write" "xml"
 "write" "ast" "" "ast"
 
-block "Read the Markdown body draft" functional 0 0 0 1
+block "Read the Markdown body draft" functional 0 0 0 1 0 0 ""
 inputs 1
 "markdown" text
 outputs 1
@@ -97,7 +97,7 @@ connections 3
 "read" "source" "convert" "source"
 "convert" "draft" "" "draft"
 
-block "Shared publication preparation" functional 0 0 0 1
+block "Shared publication preparation" functional 0 0 0 1 0 0 ""
 inputs 4
 "markdown" text
 "assets" text
@@ -126,7 +126,7 @@ connections 12
 "" "style" "normalize" "style"
 "normalize" "document" "" "document"
 
-block "HTML output" functional 0 0 0 1
+block "HTML output" functional 0 0 0 1 0 0 ""
 inputs 2
 "document" text
 "style" text
@@ -141,7 +141,7 @@ connections 4
 "css" "css" "html" "css"
 "html" "html" "" "html"
 
-block "Direct PDF output" functional 0 0 0 1
+block "Direct PDF output" functional 0 0 0 1 0 0 ""
 inputs 3
 "document" text
 "style" text
@@ -158,7 +158,7 @@ connections 5
 "to-fo" "fo" "render" "fo"
 "render" "pdf" "" "pdf"
 
-block "DocBook PDF output" functional 0 0 0 1
+block "DocBook PDF output" functional 0 0 0 1 0 0 ""
 inputs 3
 "document" text
 "style" text
@@ -180,7 +180,7 @@ connections 8
 "to-fo" "fo" "render" "fo"
 "render" "pdf" "" "pdf"
 
-block "Verify PDF parity" functional 0 0 0 1
+block "Verify PDF parity" functional 0 0 0 1 0 0 ""
 inputs 2
 "direct" text
 "docbook" text
@@ -201,22 +201,24 @@ connections 7
 "normalize-docbook" "normalized" "compare" "docbook"
 "compare" "report" "" "report"
 
-block "Read Markdown source file" functional 0 0 0 1
+block "Read Markdown source file" functional 0 0 0 1 0 0 ""
 inputs 1
 "markdown" text
 outputs 2
 "source" text
 "lines" block
-children 2
+children 3
+"factory" 56
 "allocate" 29
 "assemble" 30
-connections 4
+connections 5
 "" "markdown" "allocate" "markdown"
+"factory" "block" "allocate" "factory"
 "allocate" "lines" "assemble" "lines"
 "allocate" "lines" "" "lines"
 "assemble" "source" "" "source"
 
-block "Markdown to Pandoc XML AST" functional 0 0 0 1
+block "Markdown to Pandoc XML AST" functional 0 0 0 1 0 0 ""
 inputs 1
 "source" text
 outputs 2
@@ -238,14 +240,14 @@ connections 8
 "body" "draft" "" "draft"
 "assemble" "xml" "" "xml"
 
-block "Write the XML AST file" functional 1 0 1 0
+block "Write the XML AST file" functional 1 0 1 0 0 0 ""
 inputs 1
 "xml" text
 outputs 1
 "ast" text
 binding "formewright.markdown.write" 1 ""
 
-block "Stage checked-in SVG assets" functional 0 0 0 1
+block "Stage checked-in SVG assets" functional 0 0 0 1 0 0 ""
 inputs 1
 "assets" text
 outputs 1
@@ -261,14 +263,14 @@ connections 5
 "batch" "graph" "finish" "graph"
 "finish" "assets" "" "assets"
 
-block "Extract Mermaid source from the AST" functional 1 0 1 0
+block "Extract Mermaid source from the AST" functional 1 0 1 0 0 0 ""
 inputs 1
 "ast" text
 outputs 1
 "sources" text
 binding "formewright.diagrams.extract" 1 ""
 
-block "Render missing Mermaid diagrams" functional 1 0 1 0
+block "Render missing Mermaid diagrams" functional 1 0 1 0 0 0 ""
 inputs 2
 "assets" text
 "sources" text
@@ -276,7 +278,7 @@ outputs 1
 "rendered" text
 binding "formewright.diagrams.render" 1 ""
 
-block "Prepare generated SVG for both PDF renderers" functional 1 0 1 0
+block "Prepare generated SVG for both PDF renderers" functional 1 0 1 0 0 0 ""
 inputs 2
 "assets" text
 "rendered" text
@@ -284,7 +286,7 @@ outputs 1
 "assets" text
 binding "formewright.diagrams.print" 1 ""
 
-block "Resolve IDs, references, geometry and assets" functional 1 0 1 0
+block "Resolve IDs, references, geometry and assets" functional 1 0 1 0 0 0 ""
 inputs 4
 "ast" text
 "assets" text
@@ -294,14 +296,14 @@ outputs 1
 "document" text
 binding "formewright.publication.normalize" 1 ""
 
-block "Generate CSS" functional 1 0 1 0
+block "Generate CSS" functional 1 0 1 0 0 0 ""
 inputs 1
 "style" text
 outputs 1
 "css" text
 binding "formewright.html.css" 1 ""
 
-block "Render HTML" functional 1 0 1 0
+block "Render HTML" functional 1 0 1 0 0 0 ""
 inputs 2
 "document" text
 "css" text
@@ -309,7 +311,7 @@ outputs 1
 "html" text
 binding "formewright.html.render" 1 ""
 
-block "Map publication AST directly to XSL-FO" functional 1 0 1 0
+block "Map publication AST directly to XSL-FO" functional 1 0 1 0 0 0 ""
 inputs 3
 "document" text
 "style" text
@@ -318,21 +320,21 @@ outputs 1
 "fo" text
 binding "formewright.direct.fo" 1 ""
 
-block "Render XSL-FO with Apache FOP" functional 1 0 1 0
+block "Render XSL-FO with Apache FOP" functional 1 0 1 0 0 0 ""
 inputs 1
 "fo" text
 outputs 1
 "pdf" text
 binding "formewright.direct.pdf" 1 ""
 
-block "Generate DocBook 5" functional 1 0 1 0
+block "Generate DocBook 5" functional 1 0 1 0 0 0 ""
 inputs 1
 "document" text
 outputs 1
 "docbook" text
 binding "formewright.docbook.generate" 1 ""
 
-block "Restore figure IDs and validate DocBook links" functional 1 0 1 0
+block "Restore figure IDs and validate DocBook links" functional 1 0 1 0 0 0 ""
 inputs 2
 "docbook" text
 "document" text
@@ -340,7 +342,7 @@ outputs 1
 "docbook" text
 binding "formewright.docbook.validate" 1 ""
 
-block "Apply DocBook XSL stylesheets" functional 1 0 1 0
+block "Apply DocBook XSL stylesheets" functional 1 0 1 0 0 0 ""
 inputs 3
 "docbook" text
 "style" text
@@ -349,35 +351,35 @@ outputs 1
 "fo" text
 binding "formewright.docbook.fo" 1 ""
 
-block "Render XSL-FO with Apache FOP" functional 1 0 1 0
+block "Render XSL-FO with Apache FOP" functional 1 0 1 0 0 0 ""
 inputs 1
 "fo" text
 outputs 1
 "pdf" text
 binding "formewright.docbook.pdf" 1 ""
 
-block "Extract PDF text" functional 1 0 1 0
+block "Extract PDF text" functional 1 0 1 0 0 0 ""
 inputs 1
 "pdf" text
 outputs 1
 "text" text
 binding "formewright.verify.direct-text" 1 ""
 
-block "Extract PDF text" functional 1 0 1 0
+block "Extract PDF text" functional 1 0 1 0 0 0 ""
 inputs 1
 "pdf" text
 outputs 1
 "text" text
 binding "formewright.verify.docbook-text" 1 ""
 
-block "Normalize extraction whitespace" functional 1 0 1 0
+block "Normalize extraction whitespace" functional 1 0 1 0 0 0 ""
 inputs 1
 "text" text
 outputs 1
 "normalized" text
 binding "formewright.verify.normalize" 1 ""
 
-block "Compare normalized text" functional 1 0 1 0
+block "Compare normalized text" functional 1 0 1 0 0 0 ""
 inputs 2
 "direct" text
 "docbook" text
@@ -385,28 +387,29 @@ outputs 1
 "report" text
 binding "formewright.verify.compare" 1 ""
 
-block "Read and allocate Markdown lines" functional 1 0 1 0
-inputs 1
+block "Read and allocate Markdown lines" functional 1 0 1 0 0 0 ""
+inputs 2
 "markdown" text
+"factory" block
 outputs 1
 "lines" block
 binding "formewright.markdown.read.allocate" 1 ""
 
-block "Assemble source bytes in line order" functional 1 0 1 0
+block "Assemble source bytes in line order" functional 1 0 1 0 0 0 ""
 inputs 1
 "lines" block
 outputs 1
 "source" text
 binding "formewright.markdown.read.assemble" 1 ""
 
-block "Validate UTF-8 and normalize line endings" functional 1 0 1 0
+block "Validate UTF-8 and normalize line endings" functional 1 0 1 0 0 0 ""
 inputs 1
 "source" text
 outputs 1
 "normalized" text
 binding "formewright.markdown.normalize" 1 ""
 
-block "Split YAML front matter from Markdown" functional 1 0 1 0
+block "Split YAML front matter from Markdown" functional 1 0 1 0 0 0 ""
 inputs 1
 "source" text
 outputs 2
@@ -414,33 +417,38 @@ outputs 2
 "body" text
 binding "formewright.markdown.split" 1 ""
 
-block "Read publication metadata" functional 0 0 0 1
+block "Read publication metadata" functional 0 0 0 1 0 0 ""
 inputs 1
 "source" text
 outputs 1
 "entries" text
-children 3
+children 4
+"factory" 61
 "allocate" 39
 "execute" 40
 "assemble" 41
-connections 4
+connections 5
 "" "source" "allocate" "source"
+"factory" "block" "allocate" "factory"
 "allocate" "fields" "execute" "graph"
 "execute" "results" "assemble" "results"
 "assemble" "entries" "" "entries"
 
-block "Read Markdown blocks and inlines" functional 0 0 0 1
+block "Read Markdown blocks and inlines" functional 0 0 0 1 0 0 ""
 inputs 1
 "source" text
 outputs 2
 "blocks" text
 "draft" block
-children 4
+children 5
+"factories" 147
 "classify" 42
 "draft" 43
 "index" 44
 "render" 45
-connections 8
+connections 10
+"factories" "block" "classify" "factories"
+"factories" "block" "draft" "factories"
 "" "source" "classify" "source"
 "" "source" "draft" "source"
 "classify" "definitions" "draft" "definitions"
@@ -450,7 +458,7 @@ connections 8
 "index" "references" "render" "references"
 "render" "blocks" "" "blocks"
 
-block "Assemble the Pandoc XML document" functional 1 0 1 0
+block "Assemble the Pandoc XML document" functional 1 0 1 0 0 0 ""
 inputs 2
 "entries" text
 "blocks" text
@@ -458,29 +466,31 @@ outputs 1
 "xml" text
 binding "formewright.markdown.assemble" 1 ""
 
-block "Discover checked-in SVG assets" functional 1 0 1 0
+block "Discover checked-in SVG assets" functional 1 0 1 0 0 0 ""
 inputs 1
 "assets" text
 outputs 1
 "items" block
 binding "formewright.assets.discover" 1 ""
 
-block "Copy SVG assets" functional 0 0 0 1
+block "Copy SVG assets" functional 0 0 0 1 0 0 ""
 inputs 1
 "items" block
 outputs 2
 "graph" block
 "results" block
-children 2
+children 3
+"factory" 48
 "agent" 46
 "execute" 47
-connections 4
+connections 5
+"factory" "block" "agent" "factory"
 "" "items" "agent" "items"
 "agent" "graph" "execute" "graph"
 "agent" "graph" "" "graph"
 "execute" "results" "" "results"
 
-block "Verify asset copies and export their graph" functional 1 0 1 0
+block "Verify asset copies and export their graph" functional 1 0 1 0 0 0 ""
 inputs 2
 "results" block
 "graph" block
@@ -488,50 +498,53 @@ outputs 1
 "assets" text
 binding "formewright.assets.finish" 1 ""
 
-block "Scan YAML and allocate field blocks" functional 1 0 1 0
-inputs 1
+block "Scan YAML and allocate field blocks" functional 1 0 1 0 0 0 ""
+inputs 2
 "source" text
+"factory" block
 outputs 1
 "fields" block
 binding "formewright.markdown.metadata.allocate" 1 ""
 
-block "Convert metadata fields" functional 1 0 1 0
+block "Convert metadata fields" functional 1 0 1 0 0 0 ""
 inputs 1
 "graph" block
 outputs 1
 "results" block
 binding "peachpup.execute-collection" 1 ""
 
-block "Assemble metadata entries in key order" functional 1 0 1 0
+block "Assemble metadata entries in key order" functional 1 0 1 0 0 0 ""
 inputs 1
 "results" block
 outputs 1
 "entries" text
 binding "formewright.markdown.metadata.assemble" 1 ""
 
-block "Classify reference definitions" functional 1 0 1 0
-inputs 1
+block "Classify reference definitions" functional 1 0 1 0 0 0 ""
+inputs 2
 "source" text
+"factories" block
 outputs 1
 "definitions" block
 binding "formewright.markdown.body.classify" 1 ""
 
-block "Build Markdown draft with inline slots" functional 1 0 1 0
-inputs 2
+block "Build Markdown draft with inline slots" functional 1 0 1 0 0 0 ""
+inputs 3
 "source" text
 "definitions" block
+"factories" block
 outputs 1
 "draft" block
 binding "formewright.markdown.body.draft" 1 ""
 
-block "Index reference targets" functional 1 0 1 0
+block "Index reference targets" functional 1 0 1 0 0 0 ""
 inputs 1
 "definitions" block
 outputs 1
 "references" block
 binding "formewright.markdown.body.index" 1 ""
 
-block "Resolve inline slots and emit XML" functional 1 0 1 0
+block "Resolve inline slots and emit XML" functional 1 0 1 0 0 0 ""
 inputs 2
 "draft" block
 "references" block
@@ -539,16 +552,901 @@ outputs 1
 "blocks" text
 binding "formewright.markdown.body.render" 1 ""
 
-block "Create an SVG copy block" functional 1 0 1 0
-inputs 1
+block "Create one work block per SVG" functional 1 0 1 0 0 0 ""
+inputs 2
 "items" block
+"factory" block
 outputs 1
 "graph" block
-binding "formewright.assets.agent" 1 ""
+binding "peachpup.agent" 1 "Copy SVG assets"
 
-block "Run the work blocks" functional 1 0 1 0
+block "Run the work blocks" functional 1 0 1 0 0 0 ""
 inputs 1
 "graph" block
 outputs 1
 "results" block
 binding "peachpup.execute-collection" 1 ""
+
+block "SVG copy factory definition" functional 0 0 0 0 1 0 ""
+constant block 49
+inputs 0
+outputs 1
+"block" block
+
+block "Make an SVG copy block" functional 0 0 0 1 0 0 ""
+inputs 1
+"source" text
+outputs 1
+"block" typed-block "formewright.svg-copy"
+children 2
+"modify" 51
+"template" 50
+connections 3
+"template" "block" "modify" "template"
+"" "source" "modify" "source"
+"modify" "block" "" "block"
+
+block "SVG copy template" functional 0 0 0 0 1 0 ""
+constant block 52
+inputs 0
+outputs 1
+"block" typed-block "formewright.svg-copy"
+
+block "Modify block properties" functional 1 0 1 0 0 0 ""
+inputs 2
+"template" typed-block "formewright.svg-copy"
+"source" text
+outputs 1
+"block" typed-block "formewright.svg-copy"
+binding "peachpup.modify" 1 "parameters"
+
+block "Copy one SVG asset" functional 0 0 0 1 0 0 "formewright.svg-copy"
+inputs 0
+outputs 1
+"asset" text
+children 2
+"parameters" 53
+"operation" 55
+connections 2
+"parameters" "source" "operation" "source"
+"operation" "asset" "" "asset"
+
+block "Work parameters" functional 0 0 0 1 0 1 ""
+inputs 0
+outputs 1
+"source" text
+children 1
+"source" 54
+connections 1
+"source" "value" "" "source"
+
+block "source" functional 0 0 0 0 1 0 ""
+constant text ""
+inputs 0
+outputs 1
+"value" text
+
+block "Copy SVG file" functional 1 0 1 0 0 0 ""
+inputs 1
+"source" text
+outputs 1
+"asset" text
+binding "formewright.assets.copy" 1 ""
+
+block "Markdown line factory definition" functional 0 0 0 0 1 0 ""
+constant block 57
+inputs 0
+outputs 1
+"block" block
+
+block "Make a Markdown line block" functional 0 0 0 1 0 0 ""
+inputs 1
+"bytes" text
+outputs 1
+"block" typed-block "formewright.markdown-line"
+children 2
+"modify" 59
+"template" 58
+connections 3
+"template" "block" "modify" "template"
+"" "bytes" "modify" "bytes"
+"modify" "block" "" "block"
+
+block "Markdown line template" functional 0 0 0 0 1 0 ""
+constant block 60
+inputs 0
+outputs 1
+"block" typed-block "formewright.markdown-line"
+
+block "Modify block properties" functional 1 0 1 0 0 0 ""
+inputs 2
+"template" typed-block "formewright.markdown-line"
+"bytes" text
+outputs 1
+"block" typed-block "formewright.markdown-line"
+binding "peachpup.modify" 1 ""
+
+block "Markdown source line" functional 0 0 0 0 1 0 "formewright.markdown-line"
+constant text ""
+inputs 0
+outputs 1
+"bytes" text
+
+block "Metadata scalar factory definition" functional 0 0 0 0 1 0 ""
+constant block 62
+inputs 0
+outputs 1
+"block" block
+
+block "Make a metadata scalar block" functional 0 0 0 1 0 0 ""
+inputs 2
+"source" text
+"line" integer
+outputs 1
+"block" typed-block "formewright.metadata-scalar"
+children 2
+"modify" 64
+"template" 63
+connections 4
+"template" "block" "modify" "template"
+"" "source" "modify" "source"
+"" "line" "modify" "line"
+"modify" "block" "" "block"
+
+block "Metadata scalar template" functional 0 0 0 0 1 0 ""
+constant block 65
+inputs 0
+outputs 1
+"block" typed-block "formewright.metadata-scalar"
+
+block "Modify block properties" functional 1 0 1 0 0 0 ""
+inputs 3
+"template" typed-block "formewright.metadata-scalar"
+"source" text
+"line" integer
+outputs 1
+"block" typed-block "formewright.metadata-scalar"
+binding "peachpup.modify" 1 "parameters"
+
+block "Convert metadata scalar" functional 0 0 0 1 0 0 "formewright.metadata-scalar"
+inputs 0
+outputs 1
+"xml" text
+children 2
+"parameters" 66
+"operation" 69
+connections 3
+"parameters" "source" "operation" "source"
+"parameters" "line" "operation" "line"
+"operation" "xml" "" "xml"
+
+block "Work parameters" functional 0 0 0 1 0 1 ""
+inputs 0
+outputs 2
+"source" text
+"line" integer
+children 2
+"source" 67
+"line" 68
+connections 2
+"source" "value" "" "source"
+"line" "value" "" "line"
+
+block "source" functional 0 0 0 0 1 0 ""
+constant text ""
+inputs 0
+outputs 1
+"value" text
+
+block "line" functional 0 0 0 0 1 0 ""
+constant integer 0
+inputs 0
+outputs 1
+"value" integer
+
+block "Render a metadata value" functional 1 0 1 0 0 0 ""
+inputs 2
+"source" text
+"line" integer
+outputs 1
+"xml" text
+binding "formewright.markdown.metadata.scalar" 1 ""
+
+block "Empty draft children" functional 0 0 0 1 0 1 ""
+inputs 0
+outputs 0
+children 0
+connections 0
+
+block "Horizontal rule" functional 0 0 0 1 0 1 "formewright.rule"
+inputs 0
+outputs 0
+children 0
+connections 0
+
+block "offset" functional 0 0 0 0 1 0 ""
+constant integer 0
+inputs 0
+outputs 1
+"value" integer
+
+block "key" functional 0 0 0 0 1 0 ""
+constant text ""
+inputs 0
+outputs 1
+"value" text
+
+block "target" functional 0 0 0 0 1 0 ""
+constant text ""
+inputs 0
+outputs 1
+"value" text
+
+block "Reference definition" functional 0 0 0 1 0 1 "formewright.reference-definition"
+inputs 0
+outputs 3
+"offset" integer
+"key" text
+"target" text
+children 3
+"offset" 72
+"key" 73
+"target" 74
+connections 3
+"offset" "value" "" "offset"
+"key" "value" "" "key"
+"target" "value" "" "target"
+
+block "Reference definition template" functional 0 0 0 0 1 0 ""
+constant block 75
+inputs 0
+outputs 1
+"block" typed-block "formewright.reference-definition"
+
+block "Modify block properties" functional 1 0 1 0 0 0 ""
+inputs 4
+"template" typed-block "formewright.reference-definition"
+"offset" integer
+"key" text
+"target" text
+outputs 1
+"block" typed-block "formewright.reference-definition"
+binding "peachpup.modify" 1 ""
+
+block "Make reference definition draft block" functional 0 0 0 1 0 0 ""
+inputs 3
+"offset" integer
+"key" text
+"target" text
+outputs 1
+"block" typed-block "formewright.reference-definition"
+children 2
+"template" 76
+"modify" 77
+connections 5
+"template" "block" "modify" "template"
+"" "offset" "modify" "offset"
+"" "key" "modify" "key"
+"" "target" "modify" "target"
+"modify" "block" "" "block"
+
+block "text" functional 0 0 0 0 1 0 ""
+constant text ""
+inputs 0
+outputs 1
+"value" text
+
+block "language" functional 0 0 0 0 1 0 ""
+constant text ""
+inputs 0
+outputs 1
+"value" text
+
+block "attributes" functional 0 0 0 0 1 0 ""
+constant text ""
+inputs 0
+outputs 1
+"value" text
+
+block "Code block" functional 0 0 0 1 0 1 "formewright.code"
+inputs 0
+outputs 3
+"text" text
+"language" text
+"attributes" text
+children 3
+"text" 79
+"language" 80
+"attributes" 81
+connections 3
+"text" "value" "" "text"
+"language" "value" "" "language"
+"attributes" "value" "" "attributes"
+
+block "Code block template" functional 0 0 0 0 1 0 ""
+constant block 82
+inputs 0
+outputs 1
+"block" typed-block "formewright.code"
+
+block "Modify block properties" functional 1 0 1 0 0 0 ""
+inputs 4
+"template" typed-block "formewright.code"
+"text" text
+"language" text
+"attributes" text
+outputs 1
+"block" typed-block "formewright.code"
+binding "peachpup.modify" 1 ""
+
+block "Make a code draft block" functional 0 0 0 1 0 0 ""
+inputs 3
+"text" text
+"language" text
+"attributes" text
+outputs 1
+"block" typed-block "formewright.code"
+children 2
+"template" 83
+"modify" 84
+connections 5
+"template" "block" "modify" "template"
+"" "text" "modify" "text"
+"" "language" "modify" "language"
+"" "attributes" "modify" "attributes"
+"modify" "block" "" "block"
+
+block "inline-source" functional 0 0 0 0 1 0 ""
+constant text ""
+inputs 0
+outputs 1
+"value" text
+
+block "level" functional 0 0 0 0 1 0 ""
+constant integer 1
+inputs 0
+outputs 1
+"value" integer
+
+block "attributes" functional 0 0 0 0 1 0 ""
+constant text ""
+inputs 0
+outputs 1
+"value" text
+
+block "Heading" functional 0 0 0 1 0 1 "formewright.heading"
+inputs 0
+outputs 3
+"inline-source" text
+"level" integer
+"attributes" text
+children 3
+"inline-source" 86
+"level" 87
+"attributes" 88
+connections 3
+"inline-source" "value" "" "inline-source"
+"level" "value" "" "level"
+"attributes" "value" "" "attributes"
+
+block "Heading template" functional 0 0 0 0 1 0 ""
+constant block 89
+inputs 0
+outputs 1
+"block" typed-block "formewright.heading"
+
+block "Modify block properties" functional 1 0 1 0 0 0 ""
+inputs 4
+"template" typed-block "formewright.heading"
+"inline-source" text
+"level" integer
+"attributes" text
+outputs 1
+"block" typed-block "formewright.heading"
+binding "peachpup.modify" 1 ""
+
+block "Make a heading draft block" functional 0 0 0 1 0 0 ""
+inputs 3
+"inline-source" text
+"level" integer
+"attributes" text
+outputs 1
+"block" typed-block "formewright.heading"
+children 2
+"template" 90
+"modify" 91
+connections 5
+"template" "block" "modify" "template"
+"" "inline-source" "modify" "inline-source"
+"" "level" "modify" "level"
+"" "attributes" "modify" "attributes"
+"modify" "block" "" "block"
+
+block "body" functional 0 0 0 0 1 0 ""
+constant block 70
+inputs 0
+outputs 1
+"value" block
+
+block "Block quote" functional 0 0 0 1 0 1 "formewright.quote"
+inputs 0
+outputs 1
+"body" block
+children 1
+"body" 93
+connections 1
+"body" "value" "" "body"
+
+block "Block quote template" functional 0 0 0 0 1 0 ""
+constant block 94
+inputs 0
+outputs 1
+"block" typed-block "formewright.quote"
+
+block "Modify block properties" functional 1 0 1 0 0 0 ""
+inputs 2
+"template" typed-block "formewright.quote"
+"body" block
+outputs 1
+"block" typed-block "formewright.quote"
+binding "peachpup.modify" 1 ""
+
+block "Make block quote draft block" functional 0 0 0 1 0 0 ""
+inputs 1
+"body" block
+outputs 1
+"block" typed-block "formewright.quote"
+children 2
+"template" 95
+"modify" 96
+connections 3
+"template" "block" "modify" "template"
+"" "body" "modify" "body"
+"modify" "block" "" "block"
+
+block "inline-source" functional 0 0 0 0 1 0 ""
+constant text ""
+inputs 0
+outputs 1
+"value" text
+
+block "Paragraph" functional 0 0 0 1 0 1 "formewright.paragraph"
+inputs 0
+outputs 1
+"inline-source" text
+children 1
+"inline-source" 98
+connections 1
+"inline-source" "value" "" "inline-source"
+
+block "Paragraph template" functional 0 0 0 0 1 0 ""
+constant block 99
+inputs 0
+outputs 1
+"block" typed-block "formewright.paragraph"
+
+block "Modify block properties" functional 1 0 1 0 0 0 ""
+inputs 2
+"template" typed-block "formewright.paragraph"
+"inline-source" text
+outputs 1
+"block" typed-block "formewright.paragraph"
+binding "peachpup.modify" 1 ""
+
+block "Make paragraph draft block" functional 0 0 0 1 0 0 ""
+inputs 1
+"inline-source" text
+outputs 1
+"block" typed-block "formewright.paragraph"
+children 2
+"template" 100
+"modify" 101
+connections 3
+"template" "block" "modify" "template"
+"" "inline-source" "modify" "inline-source"
+"modify" "block" "" "block"
+
+block "inline-source" functional 0 0 0 0 1 0 ""
+constant text ""
+inputs 0
+outputs 1
+"value" text
+
+block "Plain" functional 0 0 0 1 0 1 "formewright.plain"
+inputs 0
+outputs 1
+"inline-source" text
+children 1
+"inline-source" 103
+connections 1
+"inline-source" "value" "" "inline-source"
+
+block "Plain template" functional 0 0 0 0 1 0 ""
+constant block 104
+inputs 0
+outputs 1
+"block" typed-block "formewright.plain"
+
+block "Modify block properties" functional 1 0 1 0 0 0 ""
+inputs 2
+"template" typed-block "formewright.plain"
+"inline-source" text
+outputs 1
+"block" typed-block "formewright.plain"
+binding "peachpup.modify" 1 ""
+
+block "Make plain draft block" functional 0 0 0 1 0 0 ""
+inputs 1
+"inline-source" text
+outputs 1
+"block" typed-block "formewright.plain"
+children 2
+"template" 105
+"modify" 106
+connections 3
+"template" "block" "modify" "template"
+"" "inline-source" "modify" "inline-source"
+"modify" "block" "" "block"
+
+block "alignment" functional 0 0 0 0 1 0 ""
+constant text ""
+inputs 0
+outputs 1
+"value" text
+
+block "width" functional 0 0 0 0 1 0 ""
+constant text ""
+inputs 0
+outputs 1
+"value" text
+
+block "Column" functional 0 0 0 1 0 1 "formewright.column"
+inputs 0
+outputs 2
+"alignment" text
+"width" text
+children 2
+"alignment" 108
+"width" 109
+connections 2
+"alignment" "value" "" "alignment"
+"width" "value" "" "width"
+
+block "Column template" functional 0 0 0 0 1 0 ""
+constant block 110
+inputs 0
+outputs 1
+"block" typed-block "formewright.column"
+
+block "Modify block properties" functional 1 0 1 0 0 0 ""
+inputs 3
+"template" typed-block "formewright.column"
+"alignment" text
+"width" text
+outputs 1
+"block" typed-block "formewright.column"
+binding "peachpup.modify" 1 ""
+
+block "Make column draft block" functional 0 0 0 1 0 0 ""
+inputs 2
+"alignment" text
+"width" text
+outputs 1
+"block" typed-block "formewright.column"
+children 2
+"template" 111
+"modify" 112
+connections 4
+"template" "block" "modify" "template"
+"" "alignment" "modify" "alignment"
+"" "width" "modify" "width"
+"modify" "block" "" "block"
+
+block "caption" functional 0 0 0 0 1 0 ""
+constant text ""
+inputs 0
+outputs 1
+"value" text
+
+block "columns" functional 0 0 0 0 1 0 ""
+constant block 70
+inputs 0
+outputs 1
+"value" block
+
+block "rows" functional 0 0 0 0 1 0 ""
+constant block 70
+inputs 0
+outputs 1
+"value" block
+
+block "Table" functional 0 0 0 1 0 1 "formewright.table"
+inputs 0
+outputs 3
+"caption" text
+"columns" block
+"rows" block
+children 3
+"caption" 114
+"columns" 115
+"rows" 116
+connections 3
+"caption" "value" "" "caption"
+"columns" "value" "" "columns"
+"rows" "value" "" "rows"
+
+block "Table template" functional 0 0 0 0 1 0 ""
+constant block 117
+inputs 0
+outputs 1
+"block" typed-block "formewright.table"
+
+block "Modify block properties" functional 1 0 1 0 0 0 ""
+inputs 4
+"template" typed-block "formewright.table"
+"caption" text
+"columns" block
+"rows" block
+outputs 1
+"block" typed-block "formewright.table"
+binding "peachpup.modify" 1 ""
+
+block "Make table draft block" functional 0 0 0 1 0 0 ""
+inputs 3
+"caption" text
+"columns" block
+"rows" block
+outputs 1
+"block" typed-block "formewright.table"
+children 2
+"template" 118
+"modify" 119
+connections 5
+"template" "block" "modify" "template"
+"" "caption" "modify" "caption"
+"" "columns" "modify" "columns"
+"" "rows" "modify" "rows"
+"modify" "block" "" "block"
+
+block "start" functional 0 0 0 0 1 0 ""
+constant text ""
+inputs 0
+outputs 1
+"value" text
+
+block "delimiter" functional 0 0 0 0 1 0 ""
+constant text ""
+inputs 0
+outputs 1
+"value" text
+
+block "items" functional 0 0 0 0 1 0 ""
+constant block 70
+inputs 0
+outputs 1
+"value" block
+
+block "Bullet list" functional 0 0 0 1 0 1 "formewright.bullet-list"
+inputs 0
+outputs 3
+"start" text
+"delimiter" text
+"items" block
+children 3
+"start" 121
+"delimiter" 122
+"items" 123
+connections 3
+"start" "value" "" "start"
+"delimiter" "value" "" "delimiter"
+"items" "value" "" "items"
+
+block "Bullet list template" functional 0 0 0 0 1 0 ""
+constant block 124
+inputs 0
+outputs 1
+"block" typed-block "formewright.bullet-list"
+
+block "Modify block properties" functional 1 0 1 0 0 0 ""
+inputs 4
+"template" typed-block "formewright.bullet-list"
+"start" text
+"delimiter" text
+"items" block
+outputs 1
+"block" typed-block "formewright.bullet-list"
+binding "peachpup.modify" 1 ""
+
+block "Make bullet list draft block" functional 0 0 0 1 0 0 ""
+inputs 3
+"start" text
+"delimiter" text
+"items" block
+outputs 1
+"block" typed-block "formewright.bullet-list"
+children 2
+"template" 125
+"modify" 126
+connections 5
+"template" "block" "modify" "template"
+"" "start" "modify" "start"
+"" "delimiter" "modify" "delimiter"
+"" "items" "modify" "items"
+"modify" "block" "" "block"
+
+block "start" functional 0 0 0 0 1 0 ""
+constant text ""
+inputs 0
+outputs 1
+"value" text
+
+block "delimiter" functional 0 0 0 0 1 0 ""
+constant text ""
+inputs 0
+outputs 1
+"value" text
+
+block "items" functional 0 0 0 0 1 0 ""
+constant block 70
+inputs 0
+outputs 1
+"value" block
+
+block "Ordered list" functional 0 0 0 1 0 1 "formewright.ordered-list"
+inputs 0
+outputs 3
+"start" text
+"delimiter" text
+"items" block
+children 3
+"start" 128
+"delimiter" 129
+"items" 130
+connections 3
+"start" "value" "" "start"
+"delimiter" "value" "" "delimiter"
+"items" "value" "" "items"
+
+block "Ordered list template" functional 0 0 0 0 1 0 ""
+constant block 131
+inputs 0
+outputs 1
+"block" typed-block "formewright.ordered-list"
+
+block "Modify block properties" functional 1 0 1 0 0 0 ""
+inputs 4
+"template" typed-block "formewright.ordered-list"
+"start" text
+"delimiter" text
+"items" block
+outputs 1
+"block" typed-block "formewright.ordered-list"
+binding "peachpup.modify" 1 ""
+
+block "Make ordered list draft block" functional 0 0 0 1 0 0 ""
+inputs 3
+"start" text
+"delimiter" text
+"items" block
+outputs 1
+"block" typed-block "formewright.ordered-list"
+children 2
+"template" 132
+"modify" 133
+connections 5
+"template" "block" "modify" "template"
+"" "start" "modify" "start"
+"" "delimiter" "modify" "delimiter"
+"" "items" "modify" "items"
+"modify" "block" "" "block"
+
+block "reference-definition definition" functional 0 0 0 0 1 0 ""
+constant block 78
+inputs 0
+outputs 1
+"value" block
+
+block "code definition" functional 0 0 0 0 1 0 ""
+constant block 85
+inputs 0
+outputs 1
+"value" block
+
+block "heading definition" functional 0 0 0 0 1 0 ""
+constant block 92
+inputs 0
+outputs 1
+"value" block
+
+block "quote definition" functional 0 0 0 0 1 0 ""
+constant block 97
+inputs 0
+outputs 1
+"value" block
+
+block "paragraph definition" functional 0 0 0 0 1 0 ""
+constant block 102
+inputs 0
+outputs 1
+"value" block
+
+block "plain definition" functional 0 0 0 0 1 0 ""
+constant block 107
+inputs 0
+outputs 1
+"value" block
+
+block "column definition" functional 0 0 0 0 1 0 ""
+constant block 113
+inputs 0
+outputs 1
+"value" block
+
+block "table definition" functional 0 0 0 0 1 0 ""
+constant block 120
+inputs 0
+outputs 1
+"value" block
+
+block "bullet-list definition" functional 0 0 0 0 1 0 ""
+constant block 127
+inputs 0
+outputs 1
+"value" block
+
+block "ordered-list definition" functional 0 0 0 0 1 0 ""
+constant block 134
+inputs 0
+outputs 1
+"value" block
+
+block "rule definition" functional 0 0 0 0 1 0 ""
+constant block 71
+inputs 0
+outputs 1
+"value" block
+
+block "Markdown draft factories" functional 0 0 0 1 0 1 ""
+inputs 0
+outputs 11
+"reference-definition" block
+"code" block
+"heading" block
+"quote" block
+"paragraph" block
+"plain" block
+"column" block
+"table" block
+"bullet-list" block
+"ordered-list" block
+"rule" block
+children 11
+"reference-definition" 135
+"code" 136
+"heading" 137
+"quote" 138
+"paragraph" 139
+"plain" 140
+"column" 141
+"table" 142
+"bullet-list" 143
+"ordered-list" 144
+"rule" 145
+connections 11
+"reference-definition" "value" "" "reference-definition"
+"code" "value" "" "code"
+"heading" "value" "" "heading"
+"quote" "value" "" "quote"
+"paragraph" "value" "" "paragraph"
+"plain" "value" "" "plain"
+"column" "value" "" "column"
+"table" "value" "" "table"
+"bullet-list" "value" "" "bullet-list"
+"ordered-list" "value" "" "ordered-list"
+"rule" "value" "" "rule"
+
+block "Stored Markdown draft factories" functional 0 0 0 0 1 0 ""
+constant block 146
+inputs 0
+outputs 1
+"block" block

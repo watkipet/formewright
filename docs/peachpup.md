@@ -37,9 +37,13 @@ build/formewright publish --web tests/fixture/content.md tests/fixture/layout.xm
 
 The viewer shows the publication graph. Search for a block or double-click a card to drill into its children. Select a block to inspect its ports and connections. Drag the graph to pan and use the controls to zoom or fit the view. The publishing command starts the viewer before execution and leaves it available after a successful publication. Press Ctrl+C to stop serving. Use `--web-no-open` to print the loopback URL and open it yourself.
 
+Search for **Make a Markdown line block**, **Make a metadata scalar block**, or **Make an SVG copy block**. Open a match to see the template wired into **Modify block properties**. Select the template and choose **Open stored block** to inspect its contract and, where present, its parameters and operation. Each factory is part of the saved graph. Individual SVG copy tasks for a publication appear in the generated `asset-copy.mmd`.
+
 ## Load and edit the application graph
 
 [The PeachPup text graph](../graphs/application.ppgraph) is the source for Formewright’s fixed wiring, including publication, Markdown AST output, and draft inspection. The executable loads the text codec, deserializes the graph, resolves each native binding, then requests the outputs for the selected command. The graph names block instances and records their typed ports and connections. The C++ project library supplies the native operations named in its binding records.
+
+Search the text graph for `Make a Markdown line block`, `Make a heading draft block`, or `Markdown draft factories` to inspect the definitions directly. Each factory contains the template reference, typed replacement inputs, and the modifier wiring. Use `--inspect prepare parse convert body` to inspect how the application passes the draft factories to the parser.
 
 Keep `application.ppgraph`, the `peachpup_graph_text` codec module, and the `formewright_blocks` project module beside the executable. CMake places them there. Set `FORMEWRIGHT_GRAPH` to the path of a graph you want to try without rebuilding, or `FORMEWRIGHT_BLOCK_LIBRARY` to select a different location for the project module. Inspection and Mermaid export use the saved graph and codec. The project library is loaded for execution.
 

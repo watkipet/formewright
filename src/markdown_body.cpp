@@ -50,14 +50,13 @@ std::string code_xml(std::string_view text, const Attributes& attrs = {}) {
     return "<CodeBlock" + attribute_xml(attrs) + ">" + escape_text(text) + "</CodeBlock>\n";
 }
 
-BlockPtr code_draft(std::string code, std::string_view language = {}, std::string_view attributes = {}) {
-    static const auto prototype = Block::values("Code block", {{"text", Value{std::string{}}},
-        {"language", Value{std::string{}}}, {"attributes", Value{std::string{}}}}, "formewright.code");
-    return prototype->with_values({{"text", Value{std::move(code)}},
+BlockPtr code_draft(const DraftFactories& factories, std::string code,
+                    std::string_view language = {}, std::string_view attributes = {}) {
+    return factories.make("code", {{"text", Value{std::move(code)}},
         {"language", Value{std::string(language)}}, {"attributes", Value{std::string(attributes)}}});
 }
 
-ParsedBlock fenced_code(std::span<const std::string_view> lines, const Fence& open) {
+ParsedBlock fenced_code(std::span<const std::string_view> lines, const Fence& open, const DraftFactories& factories) {
     auto info = open.info;
     std::string_view language;
     if (!info.empty() && !info.starts_with('{')) {
@@ -71,7 +70,7 @@ ParsedBlock fenced_code(std::span<const std::string_view> lines, const Fence& op
     std::string code;
     for (std::size_t i = 1; i < lines.size(); ++i) {
         if (closes(open, lines[i])) {
-            return {code_draft(std::move(code), language, info), i + 1};
+            return {code_draft(factories, std::move(code), language, info), i + 1};
         }
         if (i > 1) {
             code += '\n';
@@ -94,7 +93,7 @@ std::optional<std::string_view> indented(std::string_view line) {
     return std::nullopt;
 }
 
-ParsedBlock indented_code(std::span<const std::string_view> lines) {
+ParsedBlock indented_code(std::span<const std::string_view> lines, const DraftFactories& factories) {
     std::string code;
     std::size_t blanks = 0;
     std::size_t i = 0;
@@ -110,7 +109,7 @@ ParsedBlock indented_code(std::span<const std::string_view> lines) {
             break;
         }
     }
-    return {code_draft(std::move(code)), i};
+    return {code_draft(factories, std::move(code)), i};
 }
 
 std::optional<std::string> figure(std::string_view paragraph, const References& refs) {
@@ -239,7 +238,7 @@ std::optional<Reference> reference_definition(std::string_view source) {
     return std::nullopt;
 }
 
-BlockPtr reference_definitions(std::string_view text) {
+BlockPtr reference_definitions(std::string_view text, const DraftFactories& factories) {
     std::vector<BlockPtr> definitions;
     std::optional<Fence> open;
     bool boundary = true;
@@ -257,10 +256,7 @@ BlockPtr reference_definitions(std::string_view text) {
             if (auto opening = fence(line)) {
                 open = opening;
             } else if (auto def = reference_definition(line)) {
-                static const auto prototype = Block::values("Reference definition", {
-                    {"offset", Value{std::int64_t{0}}}, {"key", Value{std::string{}}},
-                    {"target", Value{std::string{}}}}, "formewright.reference-definition");
-                definitions.push_back(prototype->with_values({
+                definitions.push_back(factories.make("reference-definition", {
                     {"offset", Value{static_cast<std::int64_t>(line.data() - text.data())}},
                     {"key", Value{std::move(def->key)}}, {"target", Value{std::string(def->target)}}}));
             } else {
@@ -273,7 +269,8 @@ BlockPtr reference_definitions(std::string_view text) {
 
 class BodyDraft {
 public:
-    BodyDraft(std::string_view source, BlockPtr definitions) {
+    BodyDraft(std::string_view source, BlockPtr definitions, DraftFactories factories)
+        : factories_(factories) {
         for (const auto& entry : read_values(std::move(definitions))) {
             const auto& definition = draft_fields(std::get<BlockPtr>(std::get<Value>(entry.signal)));
             const auto offset = field<std::int64_t>(definition, "offset");
@@ -303,6 +300,7 @@ public:
     }
 
 private:
+    DraftFactories factories_;
     // Positions distinguish actual definitions from the same text inside nested source.
     std::set<const char*, std::less<>> definitions_;
 
@@ -326,9 +324,7 @@ private:
                 text = trim(text.substr(0, close + 1));
             }
         }
-        static const auto prototype = Block::values("Heading", {{"inline-source", Value{std::string{}}},
-            {"level", Value{std::int64_t{1}}}, {"attributes", Value{std::string{}}}}, "formewright.heading");
-        return {prototype->with_values({{"inline-source", Value{std::string(text)}},
+        return {factories_.make("heading", {{"inline-source", Value{std::string(text)}},
             {"level", Value{static_cast<std::int64_t>(header.level)}},
             {"attributes", Value{std::string(attributes)}}}), consumed};
     }
@@ -336,13 +332,13 @@ private:
     ParsedBlock parse_block(std::span<const std::string_view> lines, bool plain, unsigned depth) const {
         const auto line = lines.front();
         if (auto open = fence(line)) {
-            return fenced_code(lines, *open);
+            return fenced_code(lines, *open, factories_);
         }
         if (auto header = atx_heading(line)) {
             return heading(*header, 1);
         }
         if (!indented(line) && lines.size() >= 2) {
-            if (auto grid = table(lines)) {
+            if (auto grid = table(lines, factories_)) {
                 return std::move(*grid);
             }
             if (const auto level = setext_level(lines[1]); level != 0) {
@@ -350,11 +346,10 @@ private:
             }
         }
         if (indented(line)) {
-            return indented_code(lines);
+            return indented_code(lines, factories_);
         }
         if (horizontal_rule(line)) {
-            static const auto rule = Block::values("Horizontal rule", {}, "formewright.rule");
-            return {rule, 1};
+            return {field<BlockPtr>(draft_fields(factories_.definitions), "rule"), 1};
         }
         if (block_line(line).starts_with('>')) {
             std::string quote;
@@ -370,13 +365,11 @@ private:
                 quote += content;
                 quote += '\n';
             }
-            static const auto prototype = Block::values("Block quote",
-                {{"body", Value{Block::values("Empty body", {})}}}, "formewright.quote");
-            return {prototype->with_values({{"body", Value{parse(quote, false, depth + 1)}}}), i};
+            return {factories_.make("quote", {{"body", Value{parse(quote, false, depth + 1)}}}), i};
         }
         if (auto items = list(lines, [&](std::string_view item, bool tight) {
                 return parse(item, tight, depth + 1);
-            })) {
+            }, factories_)) {
             return std::move(*items);
         }
 
@@ -390,11 +383,8 @@ private:
             paragraph += '\n';
             paragraph += block_line(lines[i]);
         }
-        static const auto text_template = Block::values("Paragraph", {{"inline-source", Value{std::string{}}}},
-                                                        "formewright.paragraph");
-        static const auto list_template = Block::values("Plain", {{"inline-source", Value{std::string{}}}},
-                                                        "formewright.plain");
-        return {(plain ? list_template : text_template)->with_values({{"inline-source", Value{std::move(paragraph)}}}), i};
+        return {factories_.make(plain ? "plain" : "paragraph",
+            {{"inline-source", Value{std::move(paragraph)}}}), i};
     }
 };
 
@@ -506,16 +496,20 @@ BlockPtr reference_index(BlockPtr definitions) {
 BlockPtr body_node(std::string_view key) {
     if (key == "markdown.body.classify") {
         return Block::primitive("Classify reference definitions",
-            {{{"source", Type::text}}, {{"definitions", Type::block}}}, [](const Signals& in) {
-                return Signals{{"definitions", Value{reference_definitions(field<std::string>(in, "source"))}}};
+            {{{"source", Type::text}, {"factories", Type::block}}, {{"definitions", Type::block}}},
+            [](const Signals& in, const ExecutionContext& execution) {
+                const DraftFactories factories{field<BlockPtr>(in, "factories"), execution};
+                return Signals{{"definitions", Value{reference_definitions(field<std::string>(in, "source"), factories)}}};
             });
     }
     if (key == "markdown.body.draft") {
         return Block::primitive("Build Markdown draft with inline slots",
-            {{{"source", Type::text}, {"definitions", Type::block}}, {{"draft", Type::block}}}, [](const Signals& in) {
+            {{{"source", Type::text}, {"definitions", Type::block}, {"factories", Type::block}}, {{"draft", Type::block}}},
+            [](const Signals& in, const ExecutionContext& execution) {
                 const auto& source = field<std::string>(in, "source");
                 const auto& definitions = field<BlockPtr>(in, "definitions");
-                return Signals{{"draft", Value{BodyDraft(source, definitions).parse(source)}}};
+                const DraftFactories factories{field<BlockPtr>(in, "factories"), execution};
+                return Signals{{"draft", Value{BodyDraft(source, definitions, factories).parse(source)}}};
             });
     }
     if (key == "markdown.body.index") {
