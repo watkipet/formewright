@@ -55,6 +55,7 @@ foreach(expected IN ITEMS
     "<title>Publishing example</title>"
     "<h1 id=\"intro\">Introduction</h1>"
     "<a href=\"#picture\">"
+    "The Greek letter Δ survives in print."
     "<figure id=\"picture\">"
     "<figure id=\"flow\">"
     "src=\"assets/rectangle.svg\""
@@ -112,7 +113,7 @@ assert_contains("${docbook}" "xml:id=\"flow\"" "DocBook Mermaid figure")
 assert_contains("${docbook}" "linkend=\"picture\"" "DocBook reference")
 
 set(expected_pdf_text
-    "Publishing example Introduction A reproducible publication with a local link and peachpup. A blue rectangle Author Publish Publishing flow Data Name Count Plum 1 publish example")
+    "Publishing example Introduction A reproducible publication with a local link and peachpup. The Greek letter Δ survives in print. A blue rectangle Author Publish Publishing flow Data Name Count Plum 1 publish example")
 foreach(path IN ITEMS direct docbook)
   file(READ "${published}/${path}.fo" fo)
   assert_contains("${fo}" "internal-destination=\"picture\"" "${path} FO link")

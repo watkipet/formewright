@@ -8,6 +8,7 @@ inline constexpr auto xsltproc = R"fw(@FORMEWRIGHT_XSLTPROC@)fw";
 inline constexpr auto docbook_fo = R"fw(@FORMEWRIGHT_DOCBOOK_FO@)fw";
 inline constexpr auto fop = R"fw(@FORMEWRIGHT_FOP_HOME@)fw";
 inline constexpr auto fop_renderer = R"fw(@CMAKE_CURRENT_SOURCE_DIR@/src/FopRender.java)fw";
+inline constexpr auto unicode_font = R"fw(@FORMEWRIGHT_UNICODE_FONT@)fw";
 inline constexpr auto pdf_text = R"fw(@FORMEWRIGHT_PDFTOTEXT@)fw";
 inline constexpr auto mermaid_node = R"fw(@FORMEWRIGHT_MERMAID_NODE@)fw";
 inline constexpr auto mermaid_js = R"fw(@FORMEWRIGHT_MERMAID_JS@)fw";

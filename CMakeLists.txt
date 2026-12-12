@@ -20,6 +20,13 @@ find_program(FORMEWRIGHT_PANDOC pandoc REQUIRED)
 find_program(FORMEWRIGHT_JAVA java REQUIRED)
 find_program(FORMEWRIGHT_XSLTPROC xsltproc REQUIRED)
 find_program(FORMEWRIGHT_PDFTOTEXT pdftotext REQUIRED)
+find_file(FORMEWRIGHT_UNICODE_FONT
+  NAMES DejaVuSans.ttf "Arial Unicode.ttf" arial.ttf
+  PATHS /usr/share/fonts/truetype/dejavu /usr/local/share/fonts /opt/local/share/fonts
+        /System/Library/Fonts/Supplemental /Library/Fonts "$ENV{WINDIR}/Fonts"
+  PATH_SUFFIXES dejavu
+  DOC "TrueType font for characters outside the PDF base fonts"
+  REQUIRED)
 set(FORMEWRIGHT_MERMAID_NODE "" CACHE FILEPATH "Optional Node executable for Mermaid CLI")
 set(FORMEWRIGHT_MERMAID_JS "" CACHE FILEPATH "Optional installed Mermaid CLI src/cli.js")
 set(FORMEWRIGHT_SAXON_JAR "" CACHE FILEPATH "Saxon-HE jar from its Java distribution")

@@ -17,7 +17,9 @@
       <db:param name="page.margin.bottom"><xsl:value-of select="$page/@margin-mm || 'mm'"/></db:param>
       <db:param name="page.margin.inner"><xsl:value-of select="$page/@margin-mm || 'mm'"/></db:param>
       <db:param name="page.margin.outer"><xsl:value-of select="$page/@margin-mm || 'mm'"/></db:param>
-      <db:param name="body.font.family"><xsl:value-of select="$style/@body-font"/></db:param>
+      <db:param name="body.font.family"><xsl:value-of select="$style/@body-font || ', Formewright Unicode'"/></db:param>
+      <db:param name="title.font.family">sans-serif, Formewright Unicode</db:param>
+      <db:param name="monospace.font.family">monospace, Formewright Unicode</db:param>
       <db:param name="body.font.master"><xsl:value-of select="$style/@body-size-pt"/></db:param>
       <db:param name="generate.toc"/>
       <db:param name="fop1.extensions" select="1"/>

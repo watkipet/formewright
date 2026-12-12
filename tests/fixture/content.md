@@ -6,6 +6,8 @@ title: Publishing example
 
 A **reproducible** publication with [a local link](#picture) and `peachpup`.
 
+The Greek letter Δ survives in print.
+
 ![A blue rectangle](assets/rectangle.svg){#picture}
 
 ~~~{.mermaid #flow caption="Publishing flow"}

@@ -130,7 +130,7 @@ BlockPtr pdf_renderer(const fs::path& work, const char* filename) {
             const auto classpath = utf8(home / "build" / "*") + separator + utf8(home / "lib" / "*");
             run_process({tools::java, "-Djava.awt.headless=true", "-Duser.timezone=UTC",
                          "-Duser.language=en", "-Duser.country=US", "-cp", classpath,
-                         tools::fop_renderer, in.at("fo"), utf8(out)});
+                         tools::fop_renderer, in.at("fo"), utf8(out), tools::unicode_font});
         });
 }
 

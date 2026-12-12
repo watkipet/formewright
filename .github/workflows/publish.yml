@@ -32,7 +32,7 @@ jobs:
       - name: Install system tools
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y xsltproc poppler-utils
+          sudo apt-get install --no-install-recommends -y xsltproc poppler-utils fonts-dejavu-core
       - name: Install publishing tools
         working-directory: ${{ runner.temp }}
         run: |

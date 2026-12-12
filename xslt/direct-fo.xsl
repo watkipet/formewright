@@ -11,7 +11,7 @@
     'AlignLeft': 'left', 'AlignCenter': 'center', 'AlignRight': 'right'
   }"/>
   <xsl:template match="/">
-    <fo:root font-family="{$style/@body-font}" font-size="{$style/@body-size-pt}pt" color="{$style/@text-color}">
+    <fo:root font-family="{$style/@body-font}, Formewright Unicode" font-size="{$style/@body-size-pt}pt" color="{$style/@text-color}">
       <fo:layout-master-set>
         <fo:simple-page-master master-name="page" page-width="{$page/@width-mm}mm"
           page-height="{$page/@height-mm}mm" margin="{$page/@margin-mm}mm">
@@ -73,9 +73,9 @@
   </xsl:template>
   <xsl:template match="Emph"><fo:inline font-style="italic"><xsl:apply-templates/></fo:inline></xsl:template>
   <xsl:template match="Strong"><fo:inline font-weight="bold"><xsl:apply-templates/></fo:inline></xsl:template>
-  <xsl:template match="Code"><fo:inline font-family="monospace"><xsl:apply-templates/></fo:inline></xsl:template>
+  <xsl:template match="Code"><fo:inline font-family="monospace, Formewright Unicode"><xsl:apply-templates/></fo:inline></xsl:template>
   <xsl:template match="CodeBlock">
-    <fo:block font-family="monospace" white-space-collapse="false" linefeed-treatment="preserve"
+    <fo:block font-family="monospace, Formewright Unicode" white-space-collapse="false" linefeed-treatment="preserve"
       white-space-treatment="preserve" space-after="6pt"><xsl:value-of select="."/></fo:block>
   </xsl:template>
   <xsl:template match="BulletList|OrderedList">
