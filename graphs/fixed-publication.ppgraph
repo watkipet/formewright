@@ -1,0 +1,69 @@
+PEACHPUP-GRAPH 2 2 0 6
+
+block "Fixed publication" functional 0 0 0 1 0 0 ""
+inputs 5
+"content" text
+"layout" text
+"style" text
+"assets" text
+"fonts" text
+outputs 2
+"html" text
+"direct" text
+children 5
+"stage-art" 1
+"assemble" 2
+"html" 3
+"fo" 4
+"pdf" 5
+connections 11
+"" "assets" "stage-art" "assets"
+"" "content" "assemble" "content"
+"" "layout" "assemble" "layout"
+"" "style" "assemble" "style"
+"stage-art" "assets" "assemble" "assets"
+"assemble" "document" "html" "document"
+"assemble" "document" "fo" "document"
+"fo" "fo" "pdf" "fo"
+"" "fonts" "pdf" "fonts"
+"html" "html" "" "html"
+"pdf" "pdf" "" "direct"
+
+block "Stage local artwork" functional 1 0 1 0 0 0 ""
+inputs 1
+"assets" text
+outputs 1
+"assets" text
+binding "formewright.fixed.assets" 1 ""
+
+block "Validate and assemble fixed pages" functional 1 0 1 0 0 0 ""
+inputs 4
+"layout" text
+"style" text
+"content" text
+"assets" text
+outputs 1
+"document" text
+binding "formewright.fixed.assemble" 1 ""
+
+block "Render fixed pages as HTML" functional 1 0 1 0 0 0 ""
+inputs 1
+"document" text
+outputs 1
+"html" text
+binding "formewright.fixed.html" 1 ""
+
+block "Render fixed pages as XSL-FO" functional 1 0 1 0 0 0 ""
+inputs 1
+"document" text
+outputs 1
+"fo" text
+binding "formewright.fixed.fo" 1 ""
+
+block "Render XSL-FO with Apache FOP" functional 1 0 1 0 0 0 ""
+inputs 2
+"fo" text
+"fonts" text
+outputs 1
+"pdf" text
+binding "formewright.fixed.pdf" 1 ""

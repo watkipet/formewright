@@ -87,6 +87,18 @@ Front matter has a separate scan, execution, and assembly graph. The scan alloca
 - Keep the layout and style XML in separate versioned files. Layout declares page dimensions and margins in millimeters. A figure contract can specify a placement width, width and height intervals, and an aspect-ratio interval. The publisher checks that the SVG viewBox, the proposed print dimensions and the page's printable area have a feasible intersection at that width. It leaves responsive HTML free to scale an image down on smaller screens.
 - The style specifies body font family and size, text color, heading color and link color. Choose one of the supported generic font families shown in the fixture.
 - Write source Markdown as UTF-8. Both PDF paths embed a fallback TrueType font for characters outside the base fonts. Set `FORMEWRIGHT_UNICODE_FONT` at configure time to use a font that covers the scripts and symbols in your publication. PDF rendering fails on missing glyphs.
+
+## Publish a fixed-page edition
+
+Use the fixed-page text, layout, and style XML from the edition. The layout declares page geometry in points, text placements, and SVG drawing elements. JPEG and PNG artwork under `assets/` is staged with the publication.
+
+```sh
+build/formewright --inspect-fixed
+build/formewright publish-fixed --fonts=style/fop.xml \
+  content/text.xml layout/layout.xml style/style.xml assets build/fixed-edition
+```
+
+The saved [fixed publication graph](../graphs/fixed-publication.ppgraph) renders SVG pages in HTML and XSL-FO pages in `direct.pdf`. The optional font map reads local FOP `font` and `font-triplet` entries when matching the original edition requires specific fonts. The fixed-page edition has one PDF path. Use the [comparison skill](../skills/formewright-publication-comparison/SKILL.md) to verify it against the original and an earlier Formewright build.
 - Refer to SVGs as `assets/filename.svg`. A Mermaid fence needs a unique ID and caption. For example, use `{.mermaid #workflow caption="Publishing workflow"}` on the opening fence. The publisher uses a checked-in `assets/workflow.svg` when present. To render missing diagrams from their source, configure both `FORMEWRIGHT_MERMAID_NODE` and `FORMEWRIGHT_MERMAID_JS` with an installed Node executable and Mermaid CLI entry point. Install Chromium ahead of time and set `PUPPETEER_EXECUTABLE_PATH` when using an existing browser. The fixture's pre-rendered mode has no browser requirement.
 
 ## Toolchain and verification
