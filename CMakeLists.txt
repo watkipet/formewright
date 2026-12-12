@@ -73,8 +73,6 @@ add_custom_target(formewright_graph_assets
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different
     "${CMAKE_CURRENT_SOURCE_DIR}/graphs/application.ppgraph" "$<TARGET_FILE_DIR:formewright>"
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-    "${CMAKE_CURRENT_SOURCE_DIR}/graphs/fixed-publication.ppgraph" "$<TARGET_FILE_DIR:formewright>"
-  COMMAND "${CMAKE_COMMAND}" -E copy_if_different
     "$<TARGET_FILE:peachpup_graph_text>" "$<TARGET_FILE_DIR:formewright>"
   DEPENDS peachpup_graph_text
   VERBATIM)

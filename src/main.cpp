@@ -3,6 +3,7 @@
 #include <peachpup/embedded.hpp>
 #include <peachpup/viewer.hpp>
 
+#include <algorithm>
 #include <cstdlib>
 
 #include <fstream>
@@ -24,14 +25,6 @@ Web web_option(std::string_view argument) {
         return Web::open;
     }
     return argument == "--web-no-open" ? Web::serve : Web::off;
-}
-
-Web read_web_option(int argc, char** argv, int& next) {
-    const auto mode = next < argc ? web_option(argv[next]) : Web::off;
-    if (mode != Web::off) {
-        ++next;
-    }
-    return mode;
 }
 
 fs::path path_from_utf8(std::string_view path) {
@@ -98,12 +91,22 @@ public:
     fs::path path;
 };
 
-GraphDescriptionPtr load_application_description(const EmbeddedRuntime& runtime, bool fixed = false) {
+GraphDescriptionPtr load_application_description(const EmbeddedRuntime& runtime) {
     const auto directory = executable_path().parent_path();
     const auto* override_graph = std::getenv("FORMEWRIGHT_GRAPH");
     const auto file = override_graph ? path_from_utf8(override_graph)
-        : directory / (fixed ? "fixed-publication.ppgraph" : "application.ppgraph");
+        : directory / "application.ppgraph";
     return load_graph(file, runtime.load_codec(directory / FORMEWRIGHT_GRAPH_CODEC_FILENAME));
+}
+
+const Block& inspect_subtree(const Block& application, std::vector<std::string> path) {
+    // Paths starting inside the reflow branch can omit its name.
+    if (!path.empty() && application.graph &&
+        std::ranges::none_of(application.graph->children,
+                             [&](const Child& child) { return child.name == path.front(); })) {
+        path.insert(path.begin(), "publication");
+    }
+    return inspect(application, path);
 }
 
 BlockPtr select_peachpup_reader(const BlockPtr& node, std::map<const Block*, BlockPtr>& selected) {
@@ -131,8 +134,8 @@ BlockPtr select_peachpup_reader(const BlockPtr& node, std::map<const Block*, Blo
 }
 
 BlockPtr load_application(const EmbeddedRuntime& runtime, const fs::path& work,
-                          MarkdownReader reader, bool fixed = false) {
-    const auto description = load_application_description(runtime, fixed);
+                          MarkdownReader reader) {
+    const auto description = load_application_description(runtime);
     const auto* override_path = std::getenv("FORMEWRIGHT_BLOCK_LIBRARY");
     const auto library = override_path ? path_from_utf8(override_path)
         : executable_path().parent_path() / FORMEWRIGHT_BLOCK_LIBRARY_FILENAME;
@@ -160,7 +163,7 @@ BlockPtr load_application(const EmbeddedRuntime& runtime, const fs::path& work,
 int print_markdown_ast(const EmbeddedRuntime& runtime, const fs::path& source, MarkdownReader reader) {
     Workspace work(fs::temp_directory_path() / "formewright-markdown-ast");
     auto result = runtime.evaluate(load_application(runtime, work.path, reader),
-                                   {{"markdown", Value{path_string(source)}}}, {"ast"});
+                                   {{"content", Value{path_string(source)}}}, {"ast"});
     const auto& ast = result.at("ast");
     if (const auto* failure = std::get_if<Failure>(&ast)) {
         print_failure(*failure);
@@ -196,7 +199,7 @@ void print_draft(BlockPtr block, const std::string& indent = "") {
 
 int print_markdown_draft(const EmbeddedRuntime& runtime, const fs::path& source) {
     const auto result = runtime.evaluate(load_application(runtime, {}, MarkdownReader::peachpup),
-                                         {{"markdown", Value{path_string(source)}}}, {"draft"});
+                                         {{"content", Value{path_string(source)}}}, {"draft"});
     const auto& draft = result.at("draft");
     if (const auto* failure = std::get_if<Failure>(&draft)) {
         print_failure(*failure);
@@ -213,50 +216,55 @@ int main(int argc, char** argv) try {
     if (command == "markdown-draft" && argc == 3) {
         return print_markdown_draft(runtime, path_from_utf8(argv[2]));
     }
-    if (const auto web = web_option(command); web != Web::off && argc == 2) {
+    if (const auto web = web_option(command); web != Web::off) {
         const auto application = inspect_graph(*load_application_description(runtime));
-        GraphViewer viewer(inspect(*application, {"publication"}));
+        GraphViewer viewer(inspect_subtree(*application, {argv + 2, argv + argc}));
         peachpup::viewer::announce(viewer, web == Web::open, std::cerr);
         viewer.wait();
         return 0;
     }
     int next = 2;
-    const bool fixed = command == "publish-fixed" || command == "--inspect-fixed";
-    auto web = (command == "publish" || command == "publish-fixed") ? read_web_option(argc, argv, next) : Web::off;
+    auto web = Web::off;
     std::string fonts;
-    if (command == "publish-fixed" && next < argc && std::string_view(argv[next]).starts_with("--fonts=")) {
-        const auto value = std::string_view(argv[next++]).substr(8);
-        if (value.empty()) {
-            throw std::invalid_argument("provide a file path with --fonts");
+    auto reader = command == "markdown-ast" ? MarkdownReader::peachpup : MarkdownReader::pandoc;
+    if (command == "publish") {
+        while (next < argc) {
+            const std::string_view option = argv[next];
+            if (const auto mode = web_option(option); mode != Web::off) {
+                web = mode;
+                ++next;
+            } else if (option.starts_with("--fonts=")) {
+                const auto value = option.substr(8);
+                if (value.empty()) {
+                    throw std::invalid_argument("provide a file path with --fonts");
+                }
+                fonts = path_string(path_from_utf8(value));
+                ++next;
+            } else if (option.starts_with("--reader=")) {
+                reader = read_reader_option(argc, argv, next, reader);
+            } else {
+                break;
+            }
         }
-        fonts = path_string(path_from_utf8(value));
+    } else {
+        reader = read_reader_option(argc, argv, next, reader);
     }
-    const auto reader = fixed ? MarkdownReader::pandoc : read_reader_option(argc, argv, next,
-        command == "markdown-ast" ? MarkdownReader::peachpup : MarkdownReader::pandoc);
-    if (command == "publish" && web == Web::off) {
-        web = read_web_option(argc, argv, next);
-    }
-    if (command == "--inspect" || command == "--mermaid" || command == "--inspect-fixed") {
-        auto path = fixed ? std::vector<std::string>{} : std::vector<std::string>{"publication"};
-        path.insert(path.end(), argv + next, argv + argc);
-        const auto graph = inspect_graph(*load_application_description(runtime, fixed));
-        const auto& block = inspect(*graph, path);
+    if (command == "--inspect" || command == "--mermaid") {
+        const auto graph = inspect_graph(*load_application_description(runtime));
+        const auto& block = inspect_subtree(*graph, {argv + next, argv + argc});
         std::cout << (command == "--mermaid" ? mermaid(block) : describe(block));
         return 0;
     }
     if (command == "markdown-ast" && argc - next == 1) {
         return print_markdown_ast(runtime, path_from_utf8(argv[next]), reader);
     }
-    if ((command != "publish" && command != "publish-fixed") || argc - next != 5) {
+    if (command != "publish" || argc - next != 5) {
         std::cerr << "Usage: formewright publish [--reader=pandoc|peachpup] [--web|--web-no-open] "
-                     "CONTENT.md LAYOUT.xml STYLE.xml ASSETS OUTPUT\n"
-                     "       formewright publish-fixed [--web|--web-no-open] [--fonts=FOP.xml] "
-                     "CONTENT.xml LAYOUT.xml STYLE.xml ASSETS OUTPUT\n"
-                     "       formewright --inspect-fixed [CHILD ...]\n"
+                     "[--fonts=FOP.xml] CONTENT LAYOUT.xml STYLE.xml ASSETS OUTPUT\n"
                      "       formewright markdown-ast [--reader=peachpup|pandoc] CONTENT.md\n"
                      "       formewright markdown-draft CONTENT.md\n"
                      "       formewright --inspect|--mermaid [--reader=pandoc|peachpup] [CHILD ...]\n"
-                     "       formewright --web|--web-no-open\n";
+                     "       formewright --web|--web-no-open [CHILD ...]\n";
         return 2;
     }
     auto output = fs::absolute(path_from_utf8(argv[next + 4])).lexically_normal();
@@ -268,21 +276,31 @@ int main(int argc, char** argv) try {
     }
 
     Workspace work(output);
-    auto application = load_application(runtime, work.path, reader, fixed);
+    auto application = load_application(runtime, work.path, reader);
+    const auto layout = path_string(path_from_utf8(argv[next + 1]));
+    const auto classification = runtime.evaluate(application, {{"layout", Value{layout}}}, {"layout-mode"});
+    const auto& mode = classification.at("layout-mode");
+    if (const auto* failure = std::get_if<Failure>(&mode)) {
+        print_failure(*failure);
+        return 1;
+    }
+    const auto& layout_mode = std::get<std::string>(std::get<Value>(mode));
+    const bool fixed = layout_mode == "fixed";
+    if (!fixed && layout_mode != "flow") {
+        throw std::runtime_error("unexpected layout mode: " + layout_mode);
+    }
     std::unique_ptr<GraphViewer> viewer;
     if (web != Web::off) {
-        viewer = std::make_unique<GraphViewer>(fixed ? *application : inspect(*application, {"publication"}));
+        viewer = std::make_unique<GraphViewer>(inspect(*application, {fixed ? "fixed" : "publication"}));
         peachpup::viewer::announce(*viewer, web == Web::open, std::cerr);
     }
-    Signals inputs{{fixed ? "content" : "markdown", Value{path_string(path_from_utf8(argv[next]))}},
-         {"layout", Value{path_string(path_from_utf8(argv[next + 1]))}},
+    Signals inputs{{"content", Value{path_string(path_from_utf8(argv[next]))}},
+         {"layout", Value{layout}},
          {"style", Value{path_string(path_from_utf8(argv[next + 2]))}},
-         {"assets", Value{path_string(path_from_utf8(argv[next + 3]))}}};
-    if (fixed) {
-        inputs.emplace("fonts", Value{std::move(fonts)});
-    }
+         {"assets", Value{path_string(path_from_utf8(argv[next + 3]))}},
+         {"fonts", Value{std::move(fonts)}}};
     auto outputs = runtime.evaluate(std::move(application), inputs,
-        fixed ? std::vector<std::string>{"html", "direct"}
+        fixed ? std::vector<std::string>{"fixed-html", "fixed-direct"}
               : std::vector<std::string>{"html", "direct", "docbook", "report"});
     bool failed = false;
     for (const auto& [port, signal] : outputs) {

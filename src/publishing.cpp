@@ -190,6 +190,21 @@ BlockPtr asset_node(std::string_view key, const fs::path& work) {
 } // namespace
 
 BlockPtr publishing_node(std::string_view key, const fs::path& work) {
+    if (key == "layout.mode") {
+        return Block::primitive("Read publication layout mode", {text_ports({"layout"}), text_ports({"mode"})},
+            [out = work / "layout-mode.txt"](const Signals& in) {
+                const auto& layout = std::get<std::string>(std::get<Value>(in.at("layout")));
+                saxon(layout, "layout-mode.xsl", out);
+                std::ifstream file(out, std::ios::binary);
+                std::string mode;
+                if (!std::getline(file, mode)) {
+                    throw std::runtime_error("cannot read mode from " + layout);
+                }
+                file.close();
+                fs::remove(out);
+                return Signals{{"mode", Value{std::move(mode)}}};
+            });
+    }
     if (key == "fixed.assets") {
         return stage("Stage local artwork", text_ports({"assets"}), "assets", work / "assets",
             [](const Paths& in, const fs::path& out) {

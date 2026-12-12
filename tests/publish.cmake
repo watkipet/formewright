@@ -48,7 +48,14 @@ function(run_publication content layout output expected_failure)
 endfunction()
 
 set(published "${work}/published")
-run_publication("${FIXTURE}/content.md" "${FIXTURE}/layout.xml" "${published}" "")
+set(layout_input "${FIXTURE}/layout.xml")
+if(READER STREQUAL "peachpup")
+  file(READ "${layout_input}" explicit_flow)
+  string(REPLACE "<layout>" "<layout mode=\"flow\">" explicit_flow "${explicit_flow}")
+  set(layout_input "${work}/flow.xml")
+  file(WRITE "${layout_input}" "${explicit_flow}")
+endif()
+run_publication("${FIXTURE}/content.md" "${layout_input}" "${published}" "")
 
 file(READ "${published}/index.html" html)
 foreach(expected IN ITEMS
@@ -142,6 +149,8 @@ if(NOT status STREQUAL "0")
   message(FATAL_ERROR "Graph inspection failed (${status}): ${diagnostic}")
 endif()
 foreach(expected IN ITEMS
+    "Formewright application [Formewright application"
+    "fixed [Fixed publication"
     "prepare [Shared publication preparation"
     "parse.ast -> normalize.ast"
     "prepare.document -> html.document"
@@ -172,7 +181,8 @@ execute_process(COMMAND "${BINARY}" --mermaid
 if(NOT status STREQUAL "0")
   message(FATAL_ERROR "Graph export failed (${status}): ${diagnostic}")
 endif()
-foreach(expected IN ITEMS "flowchart LR" "[\"Formewright publication\"]" "[\"normalize\"]"
+foreach(expected IN ITEMS "flowchart LR" "[\"Formewright application\"]"
+                          "[\"publication\"]" "[\"fixed\"]" "[\"normalize\"]"
                           "[\"direct\"]" "[\"docbook\"]" "[\"verify\"]" " --> ")
   assert_contains("${diagram}" "${expected}" "Generated Mermaid graph")
 endforeach()
