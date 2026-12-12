@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -14,7 +16,7 @@ import javax.xml.transform.TransformerException;
 import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.sax.SAXResult;
 import javax.xml.transform.stream.StreamSource;
-import org.apache.fop.apps.FopFactoryBuilder;
+import org.apache.fop.apps.FopConfParser;
 import org.apache.fop.apps.MimeConstants;
 import org.apache.fop.events.EventFormatter;
 import org.apache.fop.events.model.EventSeverity;
@@ -29,9 +31,11 @@ final class FopRender {
 
     private static final class PublicationResources implements ResourceResolver {
         private final Path root;
+        private final Path font;
 
-        PublicationResources(Path root) {
+        PublicationResources(Path root, Path font) {
             this.root = root;
+            this.font = font;
         }
 
         @Override
@@ -40,7 +44,7 @@ final class FopRender {
                 throw new IOException("Publication resources must be local: " + uri);
             }
             Path resource = Path.of(uri).toRealPath();
-            if (!resource.startsWith(root)) {
+            if (!resource.startsWith(root) && !resource.equals(font)) {
                 throw new IOException("Resource outside publication directory: " + uri);
             }
             return new Resource(Files.newInputStream(resource));
@@ -53,12 +57,12 @@ final class FopRender {
     }
 
     public static void main(String[] args) {
-        if (args.length != 2) {
-            System.err.println("Usage: FopRender.java INPUT.fo OUTPUT.pdf");
+        if (args.length != 3) {
+            System.err.println("Usage: FopRender.java INPUT.fo OUTPUT.pdf UNICODE-FONT.ttf");
             System.exit(2);
         }
         try {
-            render(Path.of(args[0]).toRealPath(), Path.of(args[1]));
+            render(Path.of(args[0]).toRealPath(), Path.of(args[1]), Path.of(args[2]).toRealPath());
         } catch (Exception error) {
             while (error instanceof TransformerException && error.getCause() instanceof Exception cause) {
                 error = cause;
@@ -68,16 +72,33 @@ final class FopRender {
         }
     }
 
-    private static void render(Path input, Path output) throws Exception {
+    private static void render(Path input, Path output, Path font) throws Exception {
         Path root = input.getParent();
-        var factory = new FopFactoryBuilder(root.toUri(), new PublicationResources(root)).build();
+        String fontUri = font.toUri().toASCIIString().replace("&", "&amp;");
+        String config = """
+            <fop version="1.0">
+              <use-cache>false</use-cache>
+              <renderers><renderer mime="application/pdf"><fonts>
+                <font embed-url="%s">
+                  <font-triplet name="Formewright Unicode" style="normal" weight="normal"/>
+                  <font-triplet name="Formewright Unicode" style="normal" weight="bold"/>
+                  <font-triplet name="Formewright Unicode" style="italic" weight="normal"/>
+                  <font-triplet name="Formewright Unicode" style="italic" weight="bold"/>
+                </font>
+              </fonts></renderer></renderers>
+            </fop>
+            """.formatted(fontUri);
+        var configuration = new ByteArrayInputStream(config.getBytes(StandardCharsets.UTF_8));
+        var factory = new FopConfParser(configuration, root.toUri(), new PublicationResources(root, font))
+            .getFopFactoryBuilder().build();
         var agent = factory.newFOUserAgent();
         agent.setCreationDate(Date.from(Instant.EPOCH));
         var warnings = new HashSet<String>();
         agent.getEventBroadcaster().addEventListener(event -> {
             var severity = event.getSeverity();
             if (severity == EventSeverity.ERROR || severity == EventSeverity.FATAL
-                || OVERFLOW_EVENTS.contains(event.getEventKey())) {
+                || OVERFLOW_EVENTS.contains(event.getEventKey())
+                || event.getEventKey().endsWith(".glyphNotAvailable")) {
                 throw new IllegalStateException(EventFormatter.format(event));
             }
             if (severity == EventSeverity.WARN) {
