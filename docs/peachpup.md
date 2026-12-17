@@ -8,7 +8,7 @@ Use CMake 3.23 or newer, GNU Make, a C++20 compiler, JDK 17 or newer, and the to
 
 ```sh
 git clone https://github.com/watkipet/peachpup.runtime.git ../peachpup.runtime
-git -C ../peachpup.runtime checkout 76c3f02ccb3fe5b75f673342816c4bef23495d78
+git -C ../peachpup.runtime checkout 9ed2edf6e27d671559cb1a3e2f5145e35677a98e
 
 cmake -S . -B build -G "Unix Makefiles" \
   -DFORMEWRIGHT_SAXON_JAR=/path/to/saxon/saxon-he-12.10.jar \
@@ -46,7 +46,13 @@ Search for **Make a Markdown line block**, **Make a metadata scalar block**, or 
 
 Search the text graph for `Make a Markdown line block`, `Make a heading draft block`, or `Markdown draft factories` to inspect the definitions directly. Each factory contains the template reference, typed replacement inputs, and the modifier wiring. Use `--inspect prepare parse convert body` to inspect how the application passes the draft factories to the parser.
 
-Keep `application.ppgraph`, the `peachpup_graph_text` codec module, and the `formewright_blocks` project module beside the executable. CMake places them there. Set `FORMEWRIGHT_GRAPH` to the path of a graph you want to try without rebuilding, or `FORMEWRIGHT_BLOCK_LIBRARY` to select a different location for the project module. Inspection and Mermaid export use the saved graph and codec. The project library is loaded for execution.
+Keep `application.ppgraph`, the `peachpup_graph_text` codec module, and the `formewright_blocks` project module beside the executable. CMake places them there. Set `FORMEWRIGHT_GRAPH` to the path of a graph you want to try without rebuilding, or `FORMEWRIGHT_BLOCK_LIBRARY` to select a different location for the project module. Inspection and Mermaid export use the saved graph and codec. The project library is loaded for execution and for source editing in compatible browser viewers.
+
+### Edit a native block
+
+The runtime revision pinned above includes the native source editor. Older checkouts without `peachpup_native_sources` support read-only graph inspection. Rebuild Formewright, launch `--web` or `publish --web`, select a Formewright kernel, and choose **Edit source**. The editor opens the C++ file that defines that binding. Several bindings share each file. **Apply changes** rebuilds `formewright_blocks` with the configured runtime and publishing tool paths. The running viewer loads the validated library. Run a new publication to regenerate output after rebuilding the deployed module.
+
+For a clean Git checkout, CMake records the Formewright repository URL and commit. Set `FORMEWRIGHT_SOURCE_GIT` to a credential-free clone URL for a fork or an empty value for local editing. Reconfigure after committing local changes. When the build inputs have local changes at configure time, the helper records local source paths. Check the displayed workspace before applying. PeachPup commits Git edits in its own checkout and writes local edits directly to the displayed source file.
 
 The Pandoc binding is an alternate kernel on the saved Markdown composite. Both readers share its layout. The in-process reader evaluates the composite’s saved children. Formewright supplies the staging directory at startup, so the saved graph is reusable across publications.
 

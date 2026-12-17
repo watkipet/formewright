@@ -10,6 +10,7 @@
 #include <iomanip>
 #include <iostream>
 #include <iterator>
+#include <optional>
 #include <random>
 #include <string_view>
 
@@ -133,13 +134,31 @@ BlockPtr select_peachpup_reader(const BlockPtr& node, std::map<const Block*, Blo
     return result;
 }
 
-BlockPtr load_application(const EmbeddedRuntime& runtime, const fs::path& work,
-                          MarkdownReader reader) {
-    const auto description = load_application_description(runtime);
+fs::path block_library() {
     const auto* override_path = std::getenv("FORMEWRIGHT_BLOCK_LIBRARY");
-    const auto library = override_path ? path_from_utf8(override_path)
+    return override_path ? path_from_utf8(override_path)
         : executable_path().parent_path() / FORMEWRIGHT_BLOCK_LIBRARY_FILENAME;
-    const auto module = runtime.load_native(library);
+}
+
+std::unique_ptr<GraphViewer> open_viewer(const Block& root, const NativeModule* module) {
+#ifdef FORMEWRIGHT_SOURCE_EDITOR
+    if (module) {
+        std::map<std::string, NativeModule, std::less<>> modules;
+        const auto description = describe_graph(root);
+        for (const auto& node : description->definitions) {
+            if (node.binding && node.binding->key.starts_with("formewright.")) {
+                modules.emplace(node.binding->key, *module);
+            }
+        }
+        return std::make_unique<GraphViewer>(root, std::move(modules), cmake_toolchain());
+    }
+#endif
+    return std::make_unique<GraphViewer>(root);
+}
+
+BlockPtr load_application(const EmbeddedRuntime& runtime, const NativeModule& module,
+                          const fs::path& work, MarkdownReader reader) {
+    const auto description = load_application_description(runtime);
     const auto workspace = work.empty() ? std::string{} : path_string(work);
     auto application = restore_graph(*description, [&](const NativeBinding& binding, const Contract& contract) {
         if (!binding.configuration.empty()) {
@@ -162,7 +181,8 @@ BlockPtr load_application(const EmbeddedRuntime& runtime, const fs::path& work,
 
 int print_markdown_ast(const EmbeddedRuntime& runtime, const fs::path& source, MarkdownReader reader) {
     Workspace work(fs::temp_directory_path() / "formewright-markdown-ast");
-    auto result = runtime.evaluate(load_application(runtime, work.path, reader),
+    const auto module = runtime.load_native(block_library());
+    auto result = runtime.evaluate(load_application(runtime, module, work.path, reader),
                                    {{"content", Value{path_string(source)}}}, {"ast"});
     const auto& ast = result.at("ast");
     if (const auto* failure = std::get_if<Failure>(&ast)) {
@@ -198,7 +218,8 @@ void print_draft(BlockPtr block, const std::string& indent = "") {
 }
 
 int print_markdown_draft(const EmbeddedRuntime& runtime, const fs::path& source) {
-    const auto result = runtime.evaluate(load_application(runtime, {}, MarkdownReader::peachpup),
+    const auto module = runtime.load_native(block_library());
+    const auto result = runtime.evaluate(load_application(runtime, module, {}, MarkdownReader::peachpup),
                                          {{"content", Value{path_string(source)}}}, {"draft"});
     const auto& draft = result.at("draft");
     if (const auto* failure = std::get_if<Failure>(&draft)) {
@@ -218,9 +239,18 @@ int main(int argc, char** argv) try {
     }
     if (const auto web = web_option(command); web != Web::off) {
         const auto application = inspect_graph(*load_application_description(runtime));
-        GraphViewer viewer(inspect_subtree(*application, {argv + 2, argv + argc}));
-        peachpup::viewer::announce(viewer, web == Web::open, std::cerr);
-        viewer.wait();
+        std::optional<NativeModule> module;
+#ifdef FORMEWRIGHT_SOURCE_EDITOR
+        try {
+            module = runtime.load_native(block_library());
+        } catch (const std::exception& error) {
+            std::cerr << "Source editing unavailable: " << error.what() << '\n';
+        }
+#endif
+        auto viewer = open_viewer(inspect_subtree(*application, {argv + 2, argv + argc}),
+                                  module ? &*module : nullptr);
+        peachpup::viewer::announce(*viewer, web == Web::open, std::cerr);
+        viewer->wait();
         return 0;
     }
     int next = 2;
@@ -276,7 +306,8 @@ int main(int argc, char** argv) try {
     }
 
     Workspace work(output);
-    auto application = load_application(runtime, work.path, reader);
+    const auto module = runtime.load_native(block_library());
+    auto application = load_application(runtime, module, work.path, reader);
     const auto layout = path_string(path_from_utf8(argv[next + 1]));
     const auto classification = runtime.evaluate(application, {{"layout", Value{layout}}}, {"layout-mode"});
     const auto& mode = classification.at("layout-mode");
@@ -291,7 +322,7 @@ int main(int argc, char** argv) try {
     }
     std::unique_ptr<GraphViewer> viewer;
     if (web != Web::off) {
-        viewer = std::make_unique<GraphViewer>(inspect(*application, {fixed ? "fixed" : "publication"}));
+        viewer = open_viewer(inspect(*application, {fixed ? "fixed" : "publication"}), &module);
         peachpup::viewer::announce(*viewer, web == Web::open, std::cerr);
     }
     Signals inputs{{"content", Value{path_string(path_from_utf8(argv[next]))}},
