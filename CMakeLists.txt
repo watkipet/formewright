@@ -65,6 +65,10 @@ set_target_properties(formewright_blocks PROPERTIES PREFIX "" CXX_VISIBILITY_PRE
 
 add_executable(formewright src/main.cpp)
 target_link_libraries(formewright PRIVATE PeachPup::Viewer)
+if(COMMAND peachpup_native_sources)
+  include(cmake/NativeBlocks.cmake)
+  target_compile_definitions(formewright PRIVATE FORMEWRIGHT_SOURCE_EDITOR)
+endif()
 target_compile_definitions(formewright PRIVATE
   FORMEWRIGHT_BLOCK_LIBRARY_FILENAME="$<TARGET_FILE_NAME:formewright_blocks>"
   FORMEWRIGHT_GRAPH_CODEC_FILENAME="$<TARGET_FILE_NAME:peachpup_graph_text>")
