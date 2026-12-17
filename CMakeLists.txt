@@ -100,4 +100,12 @@ if(BUILD_TESTING)
       "-DPDFTOTEXT=${FORMEWRIGHT_PDFTOTEXT}"
       "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/fixed publication test"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/publish_fixed.cmake")
+  if(UNIX)
+    find_package(Python3 QUIET COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+      add_test(NAME formewright.metadata-before-eof
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/markdown_stream.py"
+          "$<TARGET_FILE:formewright>" "$<TARGET_FILE_DIR:formewright>/application.ppgraph")
+    endif()
+  endif()
 endif()

@@ -281,16 +281,24 @@ foreach(view IN ITEMS inspect mermaid)
     message(FATAL_ERROR "Markdown block ${view} changed with the selected reader")
   endif()
   if(view STREQUAL "inspect")
-    foreach(expected IN ITEMS "read [" "convert [" "write [" "normalize ["
+    foreach(expected IN ITEMS "read [" "convert [" "write ["
         "front-matter [" "metadata [" "body [" "assemble ["
         "allocate.fields -> execute.graph" "execute.results -> assemble.results"
-        "allocate.lines -> assemble.lines" "allocate.lines -> output.lines"
-        "factory.block -> allocate.factory"
+        "enumerate.enumerable -> output.enumerable" "read.enumerable -> convert.enumerable"
+        "open.producer -> enumerate.producer" "next.block -> collect.next"
+        "input.enumerable -> front-matter.enumerable" "front-matter.metadata -> metadata.lines"
+        "front-matter.body -> body.body" "collect.lines -> classify.lines" "collect.lines -> draft.lines"
+        "detect.present -> select.condition" "with-front-matter.block -> select.when-true"
+        "body-only.block -> select.when-false"
+        "factory.block -> open.factory"
         "factories.block -> classify.factories" "factories.block -> draft.factories"
         "classify.definitions -> draft.definitions" "classify.definitions -> index.definitions"
         "draft.draft -> render.draft" "index.references -> render.references")
       assert_contains("${peachpup_graph}" "${expected}" "Markdown block drill-down")
     endforeach()
+    if(peachpup_graph MATCHES "Assemble source bytes|input source \\(text\\)")
+      message(FATAL_ERROR "The parser graph must pass ordered line collections through to its consumers")
+    endif()
   endif()
 endforeach()
 

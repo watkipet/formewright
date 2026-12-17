@@ -224,37 +224,18 @@ std::string reference_key(std::string_view text) {
     return key;
 }
 
-std::vector<std::string_view> split_lines(std::string_view source) {
-    std::vector<std::string_view> lines;
-    while (!source.empty()) {
-        auto line = source.substr(0, source.find('\n'));
-        lines.push_back(line);
-        if (line.size() == source.size()) {
-            break;
-        }
-        source.remove_prefix(line.size() + 1);
-    }
-    return lines;
-}
-
-std::string normalize_source(std::string_view text) {
+std::string normalize_line(std::string_view text, bool first) {
     validate_utf8(text);
-    if (text.starts_with("\xEF\xBB\xBF")) {
+    if (first && text.starts_with("\xEF\xBB\xBF")) {
         text.remove_prefix(3);
     }
-    std::string result;
-    result.reserve(text.size());
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        if (text[i] != '\r') {
-            result += text[i];
-        } else {
-            result += '\n';
-            if (i + 1 < text.size() && text[i + 1] == '\n') {
-                ++i;
-            }
-        }
+    if (text.ends_with("\r\n")) {
+        return std::string(text.substr(0, text.size() - 2)) + '\n';
     }
-    return result;
+    if (text.ends_with('\r')) {
+        return std::string(text.substr(0, text.size() - 1)) + '\n';
+    }
+    return std::string(text);
 }
 
 } // namespace formewright::markdown
