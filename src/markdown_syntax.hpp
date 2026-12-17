@@ -35,7 +35,7 @@ struct Image {
 };
 
 using References = std::map<std::string, LinkTarget, std::less<>>;
-using NestedParser = std::function<peachpup::runtime::BlockPtr(std::string_view, bool plain)>;
+using NestedParser = std::function<peachpup::runtime::BlockPtr(std::span<const std::string_view>, bool plain)>;
 
 struct DraftFactories {
     const peachpup::runtime::BlockPtr& definitions;
@@ -55,7 +55,7 @@ std::string escape_attribute(std::string_view text);
 std::optional<Attributes> parse_attributes(std::string_view text);
 std::string attribute_xml(const Attributes& attributes);
 std::string reference_key(std::string_view text);
-std::vector<std::string_view> split_lines(std::string_view source);
+std::vector<std::string_view> line_texts(const peachpup::runtime::BlockPtr& lines);
 
 std::optional<LinkTarget> link_target(std::string_view raw);
 std::optional<Image> image(std::string_view text, const References& references = {});
@@ -69,8 +69,7 @@ bool starts_list(std::string_view line);
 std::optional<ParsedBlock> list(std::span<const std::string_view> lines,
                                 const NestedParser& parse, const DraftFactories& factories);
 
-std::string normalize_source(std::string_view text);
-std::pair<std::string_view, std::string_view> front_matter(std::string_view source);
+std::string normalize_line(std::string_view text, bool first);
 
 // Draft records and their ordered children travel through ordinary block ports.
 using DraftFields = std::vector<peachpup::runtime::Element>;

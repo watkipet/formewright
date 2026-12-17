@@ -127,37 +127,12 @@ std::vector<std::string_view> flow_items(std::string_view source, std::size_t li
 
 } // namespace
 
-std::pair<std::string_view, std::string_view> front_matter(std::string_view source) {
-    if (!source.starts_with("---\n")) {
-        return {{}, source};
-    }
-    auto after = source.substr(4);
-    const auto lines = split_lines(after);
-    const auto first = std::ranges::find_if(lines, [](std::string_view line) {
-        return !trim(line).empty() && !trim(line).starts_with('#');
-    });
-    if (first == lines.end() ||
-        (*first != "---" && *first != "..." && first->find(':') == std::string_view::npos)) {
-        // An opening ruler followed by normal prose remains a Markdown ruler.
-        return {{}, source};
-    }
-    const auto end = std::find_if(first, lines.end(), [](std::string_view line) {
-        return line == "---" || line == "...";
-    });
-    if (end == lines.end()) {
-        throw std::runtime_error("Markdown front matter is missing its closing delimiter");
-    }
-    const auto start = static_cast<std::size_t>(end->data() - after.data());
-    const auto body = start + end->size();
-    return {after.substr(0, start), after.substr(body < after.size() ? body + 1 : body)};
-}
-
 namespace {
 
-BlockPtr allocate_metadata(std::string_view source, const BlockPtr& factory, const ExecutionContext& execution) {
+BlockPtr allocate_metadata(std::span<const std::string_view> lines, const BlockPtr& factory,
+                           const ExecutionContext& execution) {
     std::vector<Child> entries;
     std::set<std::string, std::less<>> keys;
-    const auto lines = split_lines(source);
     auto make_scalar = [&](std::string_view value, std::size_t line) {
         return instantiate(factory, {{"source", Value{std::string(value)}},
                                      {"line", Value{static_cast<std::int64_t>(line)}}}, execution);
@@ -209,11 +184,10 @@ BlockPtr allocate_metadata(std::string_view source, const BlockPtr& factory, con
 BlockPtr metadata_node(std::string_view key) {
     if (key == "markdown.metadata.allocate") {
         return Block::primitive("Scan YAML and allocate field blocks",
-            {{{"source", Type::text}, {"factory", Type::block}}, {{"fields", Type::block}}},
+            {{{"lines", Type::block}, {"factory", Type::block}}, {{"fields", Type::block}}},
             [](const Signals& in, const ExecutionContext& execution) {
-                const auto& source = std::get<std::string>(std::get<Value>(in.at("source")));
-                const auto& factory = std::get<BlockPtr>(std::get<Value>(in.at("factory")));
-                return Signals{{"fields", Value{allocate_metadata(source, factory, execution)}}};
+                const auto lines = line_texts(field<BlockPtr>(in, "lines"));
+                return Signals{{"fields", Value{allocate_metadata(lines, field<BlockPtr>(in, "factory"), execution)}}};
             });
     }
     if (key == "markdown.metadata.scalar") {

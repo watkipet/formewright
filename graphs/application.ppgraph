@@ -1,4 +1,4 @@
-PEACHPUP-GRAPH 2 2 0 155
+PEACHPUP-GRAPH 2 2 0 169
 
 block "Formewright application" functional 0 0 0 1 0 0 ""
 inputs 5
@@ -95,7 +95,7 @@ children 3
 "write" 11
 connections 4
 "" "markdown" "read" "markdown"
-"read" "source" "convert" "source"
+"read" "enumerable" "convert" "enumerable"
 "convert" "xml" "write" "xml"
 "write" "ast" "" "ast"
 
@@ -109,7 +109,7 @@ children 2
 "convert" 10
 connections 3
 "" "markdown" "read" "markdown"
-"read" "source" "convert" "source"
+"read" "enumerable" "convert" "enumerable"
 "convert" "draft" "" "draft"
 
 block "Shared publication preparation" functional 0 0 0 1 0 0 ""
@@ -219,37 +219,34 @@ connections 7
 block "Read Markdown source file" functional 0 0 0 1 0 0 ""
 inputs 1
 "markdown" text
-outputs 2
-"source" text
-"lines" block
+outputs 1
+"enumerable" typed-block "peachpup.enumerable"
 children 3
 "factory" 56
-"allocate" 29
-"assemble" 30
+"open" 29
+"enumerate" 164
 connections 5
-"" "markdown" "allocate" "markdown"
-"factory" "block" "allocate" "factory"
-"allocate" "lines" "assemble" "lines"
-"allocate" "lines" "" "lines"
-"assemble" "source" "" "source"
+"" "markdown" "open" "markdown"
+"factory" "block" "open" "factory"
+"open" "producer" "enumerate" "producer"
+"open" "state" "enumerate" "state"
+"enumerate" "enumerable" "" "enumerable"
 
 block "Markdown to Pandoc XML AST" functional 0 0 0 1 0 0 ""
 inputs 1
-"source" text
+"enumerable" typed-block "peachpup.enumerable"
 outputs 2
 "xml" text
 "draft" block
-children 5
-"normalize" 31
+children 4
 "front-matter" 32
 "metadata" 33
 "body" 34
 "assemble" 35
-connections 8
-"" "source" "normalize" "source"
-"normalize" "normalized" "front-matter" "source"
-"front-matter" "metadata" "metadata" "source"
-"front-matter" "body" "body" "source"
+connections 7
+"" "enumerable" "front-matter" "enumerable"
+"front-matter" "metadata" "metadata" "lines"
+"front-matter" "body" "body" "body"
 "metadata" "entries" "assemble" "entries"
 "body" "blocks" "assemble" "blocks"
 "body" "draft" "" "draft"
@@ -402,39 +399,73 @@ outputs 1
 "report" text
 binding "formewright.verify.compare" 1 ""
 
-block "Read and allocate Markdown lines" functional 1 0 1 0 0 0 ""
+block "Open Markdown line producer" functional 1 0 1 0 0 0 ""
 inputs 2
 "markdown" text
 "factory" block
-outputs 1
-"lines" block
-binding "formewright.markdown.read.allocate" 1 ""
-
-block "Assemble source bytes in line order" functional 1 0 1 0 0 0 ""
-inputs 1
-"lines" block
-outputs 1
-"source" text
-binding "formewright.markdown.read.assemble" 1 ""
-
-block "Validate UTF-8 and normalize line endings" functional 1 0 1 0 0 0 ""
-inputs 1
-"source" text
-outputs 1
-"normalized" text
-binding "formewright.markdown.normalize" 1 ""
-
-block "Split YAML front matter from Markdown" functional 1 0 1 0 0 0 ""
-inputs 1
-"source" text
 outputs 2
-"metadata" text
-"body" text
-binding "formewright.markdown.split" 1 ""
+"producer" block
+"state" block
+binding "formewright.markdown.read.open" 1 ""
+
+block "Make and normalize a Markdown line" functional 0 0 0 1 0 0 ""
+inputs 2
+"bytes" text
+"first" boolean
+outputs 1
+"block" typed-block "formewright.markdown-line"
+children 2
+"make" 57
+"normalize" 31
+connections 4
+"" "bytes" "make" "bytes"
+"make" "block" "normalize" "line"
+"" "first" "normalize" "first"
+"normalize" "block" "" "block"
+
+block "Normalize one Markdown line" functional 0 0 0 1 0 0 ""
+inputs 2
+"line" typed-block "formewright.markdown-line"
+"first" boolean
+outputs 1
+"block" typed-block "formewright.markdown-line"
+children 2
+"validate" 155
+"modify" 156
+connections 5
+"" "line" "validate" "line"
+"" "first" "validate" "first"
+"" "line" "modify" "template"
+"validate" "bytes" "modify" "bytes"
+"modify" "block" "" "block"
+
+block "Split YAML front matter from Markdown" functional 0 0 0 1 0 0 ""
+inputs 1
+"enumerable" typed-block "peachpup.enumerable"
+outputs 2
+"metadata" block
+"body" block
+children 5
+"next" 166
+"detect" 157
+"with-front-matter" 158
+"body-only" 159
+"select" 160
+connections 10
+"" "enumerable" "detect" "enumerable"
+"next" "block" "detect" "next"
+"detect" "present" "select" "condition"
+"detect" "prefix" "select" "prefix"
+"detect" "cursor" "select" "cursor"
+"detect" "done" "select" "done"
+"with-front-matter" "block" "select" "when-true"
+"body-only" "block" "select" "when-false"
+"select" "metadata" "" "metadata"
+"select" "body" "" "body"
 
 block "Read publication metadata" functional 0 0 0 1 0 0 ""
 inputs 1
-"source" text
+"lines" block
 outputs 1
 "entries" text
 children 4
@@ -443,7 +474,7 @@ children 4
 "execute" 40
 "assemble" 41
 connections 5
-"" "source" "allocate" "source"
+"" "lines" "allocate" "lines"
 "factory" "block" "allocate" "factory"
 "allocate" "fields" "execute" "graph"
 "execute" "results" "assemble" "results"
@@ -451,21 +482,25 @@ connections 5
 
 block "Read Markdown blocks and inlines" functional 0 0 0 1 0 0 ""
 inputs 1
-"source" text
+"body" block
 outputs 2
 "blocks" text
 "draft" block
-children 5
+children 7
+"next" 166
+"collect" 165
 "factories" 147
 "classify" 42
 "draft" 43
 "index" 44
 "render" 45
-connections 10
+connections 12
+"" "body" "collect" "body"
+"next" "block" "collect" "next"
 "factories" "block" "classify" "factories"
 "factories" "block" "draft" "factories"
-"" "source" "classify" "source"
-"" "source" "draft" "source"
+"collect" "lines" "classify" "lines"
+"collect" "lines" "draft" "lines"
 "classify" "definitions" "draft" "definitions"
 "classify" "definitions" "index" "definitions"
 "draft" "draft" "" "draft"
@@ -515,7 +550,7 @@ binding "formewright.assets.finish" 1 ""
 
 block "Scan YAML and allocate field blocks" functional 1 0 1 0 0 0 ""
 inputs 2
-"source" text
+"lines" block
 "factory" block
 outputs 1
 "fields" block
@@ -537,7 +572,7 @@ binding "formewright.markdown.metadata.assemble" 1 ""
 
 block "Classify reference definitions" functional 1 0 1 0 0 0 ""
 inputs 2
-"source" text
+"lines" block
 "factories" block
 outputs 1
 "definitions" block
@@ -545,7 +580,7 @@ binding "formewright.markdown.body.classify" 1 ""
 
 block "Build Markdown draft with inline slots" functional 1 0 1 0 0 0 ""
 inputs 3
-"source" text
+"lines" block
 "definitions" block
 "factories" block
 outputs 1
@@ -648,8 +683,8 @@ outputs 1
 "asset" text
 binding "formewright.assets.copy" 1 ""
 
-block "Markdown line factory definition" functional 0 0 0 0 1 0 ""
-constant block 57
+block "Markdown source line pipeline" functional 0 0 0 0 1 0 ""
+constant block 30
 inputs 0
 outputs 1
 "block" block
@@ -779,7 +814,7 @@ outputs 0
 children 0
 connections 0
 
-block "offset" functional 0 0 0 0 1 0 ""
+block "line-index" functional 0 0 0 0 1 0 ""
 constant integer 0
 inputs 0
 outputs 1
@@ -800,15 +835,15 @@ outputs 1
 block "Reference definition" functional 0 0 0 1 0 1 "formewright.reference-definition"
 inputs 0
 outputs 3
-"offset" integer
+"line-index" integer
 "key" text
 "target" text
 children 3
-"offset" 72
+"line-index" 72
 "key" 73
 "target" 74
 connections 3
-"offset" "value" "" "offset"
+"line-index" "value" "" "line-index"
 "key" "value" "" "key"
 "target" "value" "" "target"
 
@@ -821,7 +856,7 @@ outputs 1
 block "Modify block properties" functional 1 0 1 0 0 0 ""
 inputs 4
 "template" typed-block "formewright.reference-definition"
-"offset" integer
+"line-index" integer
 "key" text
 "target" text
 outputs 1
@@ -830,7 +865,7 @@ binding "peachpup.modify" 1 ""
 
 block "Make reference definition draft block" functional 0 0 0 1 0 0 ""
 inputs 3
-"offset" integer
+"line-index" integer
 "key" text
 "target" text
 outputs 1
@@ -840,7 +875,7 @@ children 2
 "modify" 77
 connections 5
 "template" "block" "modify" "template"
-"" "offset" "modify" "offset"
+"" "line-index" "modify" "line-index"
 "" "key" "modify" "key"
 "" "target" "modify" "target"
 "modify" "block" "" "block"
@@ -1540,3 +1575,127 @@ inputs 1
 outputs 1
 "mode" text
 binding "formewright.layout.mode" 1 ""
+
+block "Validate UTF-8 and normalize one line ending" functional 1 0 1 0 0 0 ""
+inputs 2
+"line" typed-block "formewright.markdown-line"
+"first" boolean
+outputs 1
+"bytes" text
+binding "formewright.markdown.normalize-line" 1 ""
+
+block "Modify block properties" functional 1 0 1 0 0 0 ""
+inputs 2
+"template" typed-block "formewright.markdown-line"
+"bytes" text
+outputs 1
+"block" typed-block "formewright.markdown-line"
+binding "peachpup.modify" 1 ""
+
+block "Find the YAML front matter boundary" functional 1 0 1 0 0 0 ""
+inputs 2
+"enumerable" typed-block "peachpup.enumerable"
+"next" block
+outputs 4
+"present" boolean
+"prefix" block
+"cursor" typed-block "peachpup.enumerable"
+"done" boolean
+binding "formewright.markdown.front-matter.detect" 1 ""
+
+block "Partition front matter" functional 0 0 0 0 1 0 ""
+constant block 161
+inputs 0
+outputs 1
+"block" block
+
+block "Use all lines as the body" functional 0 0 0 0 1 0 ""
+constant block 162
+inputs 0
+outputs 1
+"block" block
+
+block "Select the front matter or body-only branch" functional 1 0 1 0 0 0 ""
+inputs 6
+"condition" boolean
+"when-true" block
+"when-false" block
+"prefix" block
+"cursor" typed-block "peachpup.enumerable"
+"done" boolean
+outputs 2
+"metadata" block
+"body" block
+binding "peachpup.conditional" 1 ""
+
+block "Emit front matter and the body cursor" functional 1 0 1 0 0 0 ""
+inputs 3
+"prefix" block
+"cursor" typed-block "peachpup.enumerable"
+"done" boolean
+outputs 2
+"metadata" block
+"body" block
+binding "formewright.markdown.front-matter.partition" 1 ""
+
+block "Use the unchanged body and empty metadata" functional 0 0 0 1 0 0 ""
+inputs 3
+"prefix" block
+"cursor" typed-block "peachpup.enumerable"
+"done" boolean
+outputs 2
+"metadata" block
+"body" block
+children 2
+"preserve" 168
+"empty-metadata" 163
+connections 5
+"" "prefix" "preserve" "prefix"
+"" "cursor" "preserve" "cursor"
+"" "done" "preserve" "done"
+"preserve" "body" "" "body"
+"empty-metadata" "block" "" "metadata"
+
+block "Empty metadata line collection" functional 0 0 0 0 1 0 ""
+constant block 70
+inputs 0
+outputs 1
+"block" block
+
+block "Create a Markdown line enumerable" functional 1 0 1 0 0 0 ""
+inputs 2
+"producer" block
+"state" block
+outputs 1
+"enumerable" typed-block "peachpup.enumerable"
+binding "peachpup.enumerable" 1 ""
+
+block "Read ordered lines from the enumerable" functional 1 0 1 0 0 0 ""
+inputs 2
+"body" block
+"next" block
+outputs 1
+"lines" block
+binding "formewright.markdown.collect-lines" 1 ""
+
+block "Request next line" functional 0 0 0 0 1 0 ""
+constant block 167
+inputs 0
+outputs 1
+"block" block
+
+block "Advance the enumerable" functional 1 0 1 0 0 0 ""
+inputs 1
+"enumerable" typed-block "peachpup.enumerable"
+outputs 1
+"result" typed-block "peachpup.fifo-result"
+binding "peachpup.enumerate-next" 1 ""
+
+block "Preserve the prefix for body parsing" functional 1 0 1 0 0 0 ""
+inputs 3
+"prefix" block
+"cursor" typed-block "peachpup.enumerable"
+"done" boolean
+outputs 1
+"body" block
+binding "formewright.markdown.front-matter.body" 1 ""

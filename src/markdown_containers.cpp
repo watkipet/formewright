@@ -310,11 +310,6 @@ bool sibling(const Marker& first, const Marker& current, const std::optional<Mar
            next->indent < current.content_column;
 }
 
-void append_line(std::string& item, std::string_view line) {
-    item += '\n';
-    item += line;
-}
-
 } // namespace
 
 bool starts_list(std::string_view line) {
@@ -445,12 +440,13 @@ std::optional<ParsedBlock> list(std::span<const std::string_view> lines, const N
     if (!first || first->indent > 3) {
         return std::nullopt;
     }
-    std::vector<std::string> items;
+    std::vector<std::vector<std::string>> items;
     bool loose = false;
     auto current = *first;
     std::size_t consumed = 0;
     while (true) {
-        std::string item(lines[consumed++].substr(current.content_byte));
+        std::vector<std::string> item;
+        item.emplace_back(lines[consumed++].substr(current.content_byte));
         std::optional<std::size_t> nested;
         while (consumed < lines.size()) {
             if (trim(lines[consumed]).empty()) {
@@ -469,7 +465,7 @@ std::optional<ParsedBlock> list(std::span<const std::string_view> lines, const N
                     break;
                 }
                 loose |= !nested || next_indent < *nested;
-                item.append(next_line - consumed, '\n');
+                item.resize(item.size() + next_line - consumed);
                 consumed = next_line;
                 continue;
             }
@@ -484,7 +480,7 @@ std::optional<ParsedBlock> list(std::span<const std::string_view> lines, const N
             } else if (nested && indentation < *nested) {
                 nested.reset();
             }
-            append_line(item, remove_margin(lines[consumed], current.content_column));
+            item.push_back(remove_margin(lines[consumed], current.content_column));
             ++consumed;
         }
         items.push_back(std::move(item));
@@ -501,7 +497,8 @@ std::optional<ParsedBlock> list(std::span<const std::string_view> lines, const N
     using namespace peachpup::runtime;
     std::vector<BlockPtr> item_blocks;
     for (const auto& item : items) {
-        item_blocks.push_back(parse(item, !loose));
+        const std::vector<std::string_view> views(item.begin(), item.end());
+        item_blocks.push_back(parse(views, !loose));
     }
     const auto* kind = first->delimiter == Delimiter::Bullet ? "bullet-list" : "ordered-list";
     return ParsedBlock{factories.make(kind, {

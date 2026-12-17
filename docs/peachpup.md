@@ -8,7 +8,7 @@ Use CMake 3.23 or newer, GNU Make, a C++20 compiler, JDK 17 or newer, and the to
 
 ```sh
 git clone https://github.com/watkipet/peachpup.runtime.git ../peachpup.runtime
-git -C ../peachpup.runtime checkout 61be7b3ba97a2f22f088f841e458e88e7ae53b63
+git -C ../peachpup.runtime checkout 76c3f02ccb3fe5b75f673342816c4bef23495d78
 
 cmake -S . -B build -G "Unix Makefiles" \
   -DFORMEWRIGHT_SAXON_JAR=/path/to/saxon/saxon-he-12.10.jar \
@@ -52,7 +52,7 @@ The Pandoc binding is an alternate kernel on the saved Markdown composite. Both 
 
 ## Markdown readers
 
-Publishing defaults to the Pandoc Markdown reader. Use `publish --reader=peachpup` to select the in-process reader. Both implementations use the same file input and Pandoc XML AST output, and both expose the same generated drill-down. The PeachPup reader allocates one child block as each source line is read. The ordered collection retains the original bytes, including line endings. The parser reassembles the source after the read, validates UTF-8, normalizes line endings, and splits front matter and body before converting both to XML AST fragments. See the read and assembly stages with `formewright --inspect --reader=peachpup prepare parse read`. Its leaves are C++. The Pandoc implementation uses the runtime's kernel substitution. Pandoc also supplies the later HTML and DocBook writers in both pipelines.
+Publishing defaults to the Pandoc Markdown reader. Use `publish --reader=peachpup` to select the in-process reader. Both implementations use the same file input and Pandoc XML AST output, and both expose the same generated drill-down. The PeachPup reader exposes an enumerable. Each advance reads one source line and invokes the saved graph that constructs a line block, validates UTF-8, and normalizes the line ending. The front matter splitter reads only the needed prefix and passes the remaining cursor to the body stage. The body currently collects its lines for the native grammar. See the saved wiring with `formewright --inspect prepare parse`. The Pandoc implementation uses the runtime's kernel substitution. Pandoc also supplies the later HTML and DocBook writers in both pipelines.
 
 ```sh
 build/formewright markdown-ast tests/fixture/content.md > build/peachpup.xml
@@ -72,7 +72,7 @@ build/formewright markdown-draft tests/fixture/content.md
 build/formewright --inspect --reader=peachpup prepare parse convert body
 ```
 
-The native body reader classifies reference definitions first. Draft construction and reference indexing can then run independently. The draft is an ordinary PeachPup block with children for headings, paragraphs, lists, code, quotes, and tables. It exposes raw Markdown in named inline fields and table cell slots. The XML stage reads immutable draft fields directly, takes the completed reference index, interprets inline slots, and assigns heading IDs in source order. The `markdown-draft` command reads the draft output directly, before XML rendering. Source lines, headings, paragraphs, and reference definitions specialize ordinary block templates. Front matter follows its own conversion path, using a shared scalar template.
+The native body reader classifies reference definitions by their position in the body line collection. Draft construction and reference indexing can then run independently. The draft is an ordinary PeachPup block with children for headings, paragraphs, lists, code, quotes, and tables. It exposes raw Markdown in named inline fields and table cell slots. The XML stage reads immutable draft fields directly, takes the completed reference index, interprets inline slots, and assigns heading IDs in source order. The `markdown-draft` command reads the draft output directly, before XML rendering. Source lines, headings, paragraphs, and reference definitions specialize ordinary block templates. Front matter follows its own conversion path, using a shared scalar template.
 
 ## Agent-created block collections
 

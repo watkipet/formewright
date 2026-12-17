@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "publishing.hpp"
 #include "markdown_graph.hpp"
+#include "markdown_syntax.hpp"
 #include "agent_batch.hpp"
 #include "process.hpp"
 #include "tools.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <fstream>
+#include <mutex>
 #include <stdexcept>
 #include <utility>
 
@@ -80,33 +83,94 @@ BlockPtr stage(std::string name, std::vector<Port> inputs, std::string output,
         });
 }
 
-BlockPtr read_markdown_lines(const std::string& path, const BlockPtr& factory, const ExecutionContext& execution) {
-    std::ifstream file(path_from_utf8(path), std::ios::binary);
-    if (!file) {
-        throw std::runtime_error("cannot open " + path);
-    }
-    std::vector<Child> lines;
-    auto allocate = [&](std::string bytes) {
-        lines.push_back({"line-" + std::to_string(lines.size() + 1),
-                         formewright::instantiate(factory, {{"bytes", Value{std::move(bytes)}}}, execution)});
-    };
-    std::string line;
-    for (char byte; file.get(byte);) {
-        line += byte;
-        if (byte == '\r' && file.peek() == '\n') {
-            line += static_cast<char>(file.get());
-        }
-        if (byte == '\r' || byte == '\n') {
-            allocate(std::exchange(line, {}));
+class MarkdownFile {
+public:
+    explicit MarkdownFile(const std::string& path) : path_(path), file_(open(path_from_utf8(path)), std::fclose) {
+        if (!file_) {
+            throw std::runtime_error("cannot open " + path);
         }
     }
-    if (file.bad() || !file.eof()) {
-        throw std::runtime_error("cannot read " + path);
+
+    std::string read_line(std::int64_t offset) {
+        std::lock_guard lock(mutex_);
+        if (offset < 0) {
+            throw std::invalid_argument("invalid Markdown stream position");
+        }
+        auto* file = file_.get();
+        if (offset != offset_) {
+            std::clearerr(file);
+#ifdef _WIN32
+            const auto status = _fseeki64(file, offset, SEEK_SET);
+#else
+            const auto status = ::fseeko(file, offset, SEEK_SET);
+#endif
+            if (status != 0) {
+                throw std::runtime_error("cannot seek in " + path_);
+            }
+        }
+        std::string line;
+        for (int byte; (byte = std::fgetc(file)) != EOF;) {
+            line += static_cast<char>(byte);
+            if (byte == '\r') {
+                const auto next = std::fgetc(file);
+                if (next == '\n') {
+                    line += '\n';
+                } else if (next != EOF && std::ungetc(next, file) == EOF) {
+                    throw std::runtime_error("cannot read ahead in " + path_);
+                }
+            }
+            if (byte == '\r' || byte == '\n') {
+                break;
+            }
+        }
+        if (std::ferror(file)) {
+            throw std::runtime_error("cannot read " + path_);
+        }
+        offset_ = offset + static_cast<std::int64_t>(line.size());
+        return line;
     }
-    if (!line.empty()) {
-        allocate(std::move(line));
+
+private:
+    static std::FILE* open(const fs::path& path) {
+#ifdef _WIN32
+        return _wfopen(path.c_str(), L"rb");
+#else
+        return std::fopen(path.c_str(), "rb");
+#endif
     }
-    return Block::values_from_children("Markdown source lines", std::move(lines));
+
+    std::string path_;
+    std::unique_ptr<std::FILE, decltype(&std::fclose)> file_;
+    std::mutex mutex_;
+    std::int64_t offset_ = 0;
+};
+
+BlockPtr line_cursor(std::int64_t offset, std::int64_t index) {
+    return Block::values("Markdown position", {{"offset", Value{offset}}, {"index", Value{index}}});
+}
+
+BlockPtr line_producer(const std::string& path, BlockPtr factory) {
+    auto file = std::make_shared<MarkdownFile>(path);
+    return Block::primitive("Read one Markdown line on demand",
+        {{{"state", Type::block}}, {{"step", Type::block, "peachpup.enumeration-step"}}},
+        [file = std::move(file), factory = std::move(factory)](const Signals& in, const ExecutionContext& execution) {
+            using namespace formewright::markdown;
+            const auto& state = draft_fields(field<BlockPtr>(in, "state"));
+            const auto offset = field<std::int64_t>(state, "offset");
+            const auto index = field<std::int64_t>(state, "index");
+            auto bytes = file->read_line(offset);
+            if (bytes.empty()) {
+                return Signals{{"step", Value{Block::enumeration_end()}}};
+            }
+            try {
+                const auto length = static_cast<std::int64_t>(bytes.size());
+                auto line = formewright::instantiate(factory, {{"bytes", Value{std::move(bytes)}},
+                                                                {"first", Value{index == 0}}}, execution);
+                return Signals{{"step", Value{Block::yield_item(std::move(line), line_cursor(offset + length, index + 1))}}};
+            } catch (const std::exception& error) {
+                throw std::runtime_error("line-" + std::to_string(index + 1) + ": " + error.what());
+            }
+        });
 }
 
 void saxon(const std::string& input, const char* stylesheet, const fs::path& output,
@@ -241,24 +305,14 @@ BlockPtr publishing_node(std::string_view key, const fs::path& work) {
     if (key.starts_with("assets.")) {
         return asset_node(key, work);
     }
-    if (key == "markdown.read.allocate") {
-        return Block::primitive("Read and allocate Markdown lines",
-            {{{"markdown", Type::text}, {"factory", Type::block}}, {{"lines", Type::block}}},
-            [](const Signals& in, const ExecutionContext& execution) {
+    if (key == "markdown.read.open") {
+        return Block::primitive("Open Markdown line producer",
+            {{{"markdown", Type::text}, {"factory", Type::block}}, {{"producer", Type::block}, {"state", Type::block}}},
+            [](const Signals& in) {
                 const auto& path = std::get<std::string>(std::get<Value>(in.at("markdown")));
                 const auto& factory = std::get<BlockPtr>(std::get<Value>(in.at("factory")));
-                return Signals{{"lines", Value{read_markdown_lines(path, factory, execution)}}};
-            });
-    }
-    if (key == "markdown.read.assemble") {
-        return Block::primitive("Assemble source bytes in line order",
-            {{{"lines", Type::block}}, {{"source", Type::text}}}, [](const Signals& in) {
-                const auto& lines = std::get<BlockPtr>(std::get<Value>(in.at("lines")));
-                std::string source;
-                for (const auto& line : formewright::collected_text(lines)) {
-                    source += line;
-                }
-                return Signals{{"source", Value{std::move(source)}}};
+                return Signals{{"producer", Value{line_producer(path, factory)}},
+                               {"state", Value{line_cursor(0, 0)}}};
             });
     }
     if (key == "markdown.write") {

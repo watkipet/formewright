@@ -31,6 +31,8 @@ The saved graph wires composite factories into the Markdown line reader, the YAM
 
 Reference classification and draft parsing receive ordinary blocks containing the saved factories for reference definitions, headings, paragraphs, plain list-item text, code, quotes, lists, tables, and columns. Native leaves recognize the syntax and pass the parsed fields to the relevant factory. The number of list items, table cells, and other collection members depends on the input.
 
+The native Markdown reader opens a producer and returns an ordered enumerable. Each advance reads one line and invokes the saved line-construction and normalization graph. The front matter splitter requests only the prefix it needs and passes on the cursor for the rest of the body. A saved conditional sends confirmed front matter to metadata parsing and otherwise preserves the prefix as body input. The body grammar still collects its own ordered lines for reference classification and draft construction, with definitions identified by body line position.
+
 The application graph contains both reflow and fixed-page publication branches. The `publish` command reads the graph's layout-mode output before requesting the matching publication outputs. The fixed branch takes positioned text, page layout, style, and artwork. It validates and assembles them before a shared SVG transformation emits pages for HTML and XSL-FO. PDF production uses the same Apache FOP leaf implementation as the reflow branch, with optional explicit font mappings.
 
 ## Proposed publication structure
